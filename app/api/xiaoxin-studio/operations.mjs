@@ -5,7 +5,7 @@ const nodes=(s,n)=>[...s.matchAll(new RegExp('<'+n+'(?=[\\s>])[^>]*>([\\s\\S]*?)
 const tag=(s,n)=>attrs((s||'').match(new RegExp('<'+n+'(?=[\\s/>])[^>]*>'))?.[0])
 const unwrap=s=>s.replace(/<[^>]*>/g,'').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>')
 const norm=s=>s.replace(/[\s。．.]+/g,'')
-function inspect(b){let x=part(b,'word/document.xml'),st=part(b,'word/styles.xml'),rel=part(b,'word/_rels/document.xml.rels'),styles=new Map(),normal='Normal',base=nodes(st,'w:docDefaults')[0]||'';
+export function inspect(b){let x=part(b,'word/document.xml'),st=part(b,'word/styles.xml'),rel=part(b,'word/_rels/document.xml.rels'),styles=new Map(),normal='Normal',base=nodes(st,'w:docDefaults')[0]||'';
 for(const s of nodes(st,'w:style')){let a=tag(s,'w:style');styles.set(a['w:styleId'],s);if(a['w:default']==='1'&&a['w:type']==='paragraph')normal=a['w:styleId']}
 function chain(id){let list=[],seen=new Set();while(styles.has(id)&&!seen.has(id)){seen.add(id);let s=styles.get(id);list.push(s);id=tag(s,'w:basedOn')['w:val']}return list}
 let paths=new Map([...rel.matchAll(/<Relationship\s[^>]+>/g)].map(m=>{let a=attrs(m[0]);return [a.Id,a.Target]})),pics=[],cache=new Map();
