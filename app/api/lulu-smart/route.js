@@ -34,6 +34,17 @@ function detectRule(xml,label){
  return evidence(xml,rule)===expected?{rule,expected}:null
 }
 
+function manualResult(r,data){
+ const rows=r.details||[],points=rows.length>0&&rows.every(d=>d.unit==='分')&&Math.abs(rows.reduce((n,d)=>n+d.total,0)-100)<0.001;
+ const valid=(n,max)=>Number.isFinite(n)&&n>=0&&n<=max&&Math.abs(n*10-Math.round(n*10))<1e-7;
+ if(typeof data.note!=='string'||data.note.length>600)throw Error('评语请控制在600字内');
+ let next={...r,teacherNote:data.note.trim(),reviewVersion:crypto.randomUUID()};
+ if(!points){if(r.pending||!valid(data.total,100))throw Error('请填写有效总分');return {...next,score:data.total,originalScore:r.originalScore??r.score,teacherTotal:true}}
+ const marks=data.marks;if(!marks||typeof marks!=='object'||Array.isArray(marks)||Object.keys(marks).some(k=>!rows.some(d=>String(d.key)===k)))throw Error('评分项不匹配');
+ next.details=rows.map(d=>{if(!Object.hasOwn(marks,d.key))return d;let v=marks[d.key];if(!valid(v,d.total))throw Error('得分超出范围或超过一位小数');if(!d.pending&&v===d.matched)return d;return {...d,matched:v,pending:false,teacherMarked:true,originalMatched:Object.hasOwn(d,'originalMatched')?d.originalMatched:d.pending?null:d.matched}});
+ next.score=Math.round(next.details.reduce((s,d)=>s+(d.pending?0:d.matched),0)*10)/10;next.pending=next.details.reduce((s,d)=>s+(d.pending?d.total:0),0);return next
+}
+
 const limits=new Map()
 export async function POST(req){try{
 if(+(req.headers.get('content-length')||0)>4100000)return reply({error:'文件请小于 2 MB'},413);
@@ -55,6 +66,14 @@ if(action==='createOffice'){
  const docs=[data.source,data.final];if(docs.some(d=>!d||typeof d.file!=='string'||!d.name?.toLowerCase().endsWith('.docx')||d.file.length>2800000)||docs.reduce((n,d)=>n+d.file.length,0)>3900000)throw Error('请选择两份 .docx，每份不超过 2 MB，合计不超过 2.8 MB');
  const [src,ref]=docs.map(d=>profile(Buffer.from(d.file,'base64')));if(data.criteria){const c=data.criteria;if(!Array.isArray(c)||!c.length||c.length>100||c.some(x=>!x||!clean(x.category)||!clean(x.label)||(!modes.includes(x.mode)&&x.mode!=='docEvidence')||!Number.isInteger(x.pts)||x.pts<1)||c.reduce((n,x)=>n+x.pts,0)!==100)throw Error('请检查评分项，总分必须为100');const pp=ps(Buffer.from(docs[1].file,'base64'));const criteria=c.map(({label,category,target,mode,pts})=>{if(mode==='docEvidence'){let spec=detectRule(part(Buffer.from(docs[1].file,'base64'),'word/document.xml'),label);if(!spec)throw Error('此要求无法从完成版核验，请改选教师复核');return {label,category,target:'',mode,pts,...spec}}let matches=pp.filter(p=>p.t===target);if(mode!=='manual'&&(matches.length!==1||!val(matches[0],mode)||val(matches[0],mode).includes('主题/默认')))throw Error('自动评分须选择可识别的唯一段落与属性');return {label,category,target,mode,pts,expected:mode==='manual'?'':val(matches[0],mode)}});const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{criteria,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('保存失败');return reply(item.id)}const fields=keys.filter(k=>data.fields?.includes(k)&&ref[k].length);if(!fields.length)throw Error('完成版中没有可核验的所选评分项');
  const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{fields,ref,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('未能保存作业');return reply(item.id)
+}
+if(action==='manualReview'){
+ const owned=await teacher('list'),db=service();const {data:w}=await db.from('xx_studio_work').select('id,task,result').eq('id',data.id).single();
+ if(!w||!owned.some(t=>t.id===w.task&&t.kind==='作业'))throw Error('无法访问此答卷');
+ const old=w.result.reviewVersion||null;if((data.version||null)!==old)throw Error('成绩已更新，请重新查看答卷后再保存');
+ const res=manualResult(w.result,data);let q=db.from('xx_studio_work').update({result:res}).eq('id',w.id).eq('task',w.task);
+ q=old?q.eq('result->>reviewVersion',old):q.is('result->>reviewVersion',null);if(w.result.pending!=null)q=q.eq('result->>pending',String(w.result.pending));
+ const rr=await q.select('id').maybeSingle();if(rr.error||!rr.data)throw Error('保存失败或成绩已更新，请刷新答卷');return reply(true)
 }
 if(action==='review'){let owned=await teacher('list');const db=service();let {data:w}=await db.from('xx_studio_work').select('id,task,result').eq('id',data.id).single();if(!w||!owned.some(t=>t.id===w.task&&t.kind==='作业')||!w.result.pending)throw Error('无待复核答卷或无权访问');let total=w.result.score;let details=w.result.details.map(d=>{if(!d.pending)return d;let v=data.marks?.[d.key];if(typeof v!=='number'||!Number.isInteger(v)||v<0||v>d.total)throw Error('请逐项填写有效得分');total+=v;return {...d,pending:false,matched:v,checks:[{where:'教师复核',expected:d.label,actual:v+' / '+d.total+' 分',ok:v===d.total}]}});let rr=await db.from('xx_studio_work').update({result:{...w.result,details,score:total,pending:0}}).eq('id',w.id).eq('result->>pending',String(w.result.pending)).select('id').single();if(rr.error)throw Error('保存失败，请刷新答卷');return reply(true)}
 if(action==='master'){const mine=await teacher('list');if(!mine.some(i=>i.kind==='作业'&&i.id===data.id))throw Error('无权访问');const {data:t}=await service().from('xx_studio_items').select('doc:answer->masterDoc').eq('id',data.id).single();return reply(t?.doc||null)}
