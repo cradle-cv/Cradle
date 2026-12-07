@@ -1,0 +1,37 @@
+name: Import Fading exhibition images
+on:
+  push:
+    paths:
+      - '.github/workflows/import-fading-images.yml'
+permissions:
+  contents: write
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare public-domain collection images
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public/gallery/fading
+          python - <<'PY'
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          from io import BytesIO
+          from PIL import Image,ImageOps
+          files = [["unexpected-return","https://upload.wikimedia.org/wikipedia/commons/7/7d/They_did_not_Expect_Him.jpg"],["roses","https://upload.wikimedia.org/wikipedia/commons/b/b5/Roses_MET_DP346475.jpg"],["pierrot","https://upload.wikimedia.org/wikipedia/commons/9/91/Jean-Antoine_Watteau_-_Pierrot,_dit_autrefois_Gilles.jpg"],["watteau-portrait","https://upload.wikimedia.org/wikipedia/commons/0/0b/Rosalba_Carriera_Portrait_Antoine_Watteau.jpg"]]
+          for key,url in files:
+              req=Request(url,headers={'User-Agent':'CradleMuseumImageImport/1.0 (https://www.cradle.art)'})
+              with urlopen(req,timeout=45) as response:
+                  im=ImageOps.exif_transpose(Image.open(BytesIO(response.read()))).convert('RGB')
+              assert min(im.size)>400
+              im.thumbnail((640,800) if key.endswith('portrait') else (1600,1600))
+              im.save(Path('public/gallery/fading')/(key+'.webp'),'WEBP',quality=90)
+          PY
+      - name: Save images in the site repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/gallery/fading
+          git diff --cached --quiet || { git commit -m "Add the Fading collection images and Watteau portrait"; git push; }
