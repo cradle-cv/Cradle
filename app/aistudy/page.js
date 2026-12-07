@@ -529,6 +529,24 @@ function WishPool({ onWish }) {
   )
 }
 
+function CourseAtlas(){
+  const [tab,choose]=useState('知识'),[bank,setBank]=useState(null),[error,setError]=useState(false),[retry,setRetry]=useState(0)
+  useEffect(()=>{if(tab!=='题库'||bank)return;let live=true;setError(false);loadBank().then(v=>{if(live)setBank(v)}).catch(()=>{if(live)setError(true)});return()=>{live=false}},[tab,bank,retry])
+  const link=id=>{const l=LABS.find(x=>x.id===id);return l?<a key={id} href={COURSE+'#'+id}>{l.title}</a>:null}
+  const groups={
+    能力:[['配置办公电脑',['k1-4','k1-5','k1-6','k1-8']],['诊断网络故障',['k5-3','k5-5','k5-6','k5-7']],['整理与交付电子文件',['k2-4','k6-3','k7-4','k7-8','k7-9']]],
+    问题:[['基本问题：改了文件扩展名，内容格式会变吗？',['k2-2','k2-4','k6-3','k7-5']],['组合问题：机房里只有一台电脑打不开课程网页，怎样定位故障？',['k5-1','k5-2','k5-3','k5-4','k5-5','k5-6','k5-7','k6-6']]],
+    思政:[['职业责任：收到同事发来的可疑附件，如何提醒和处置？',['k2-4','k3-3','k3-4']],['数字伦理：用 AI 制作宣传短片，哪些素材要先取得授权？',['k2-5','k2-6','k4-3','k4-6']]]
+  }
+  const mapped=bank?.filter(q=>LABS.some(l=>l.id===q.lab))
+  return <section className="xx-sec" id="map"><div className="xx-sec-h"><div className="xx-k">课程图谱</div><h2>从知识、技能和问题进入课程</h2><a className="xx-btn" href={COURSE}>打开完整课件 →</a></div>
+    <div aria-label="图谱视图" style={{display:'flex',gap:8,flexWrap:'wrap',margin:'1rem 0'}}>{['知识','能力','问题','题库','思政'].map(v=><button key={v} className="xx-btn" aria-pressed={tab===v} style={tab===v?{background:'#214d78',color:'#fff'}:undefined} onClick={()=>choose(v)}>{v}图谱</button>)}</div>
+    {tab==='知识'?<div className="xx-map">{TASKS.map(t=><div className="xx-task" key={t.id} style={{'--c':t.color}}><div className="xx-task-h"><span>{t.name}</span><b>{t.title}</b></div>{LABS.filter(l=>l.task===t.id).map(l=><a key={l.id} href={COURSE+'#'+l.id}><span className="n">{l.id.slice(1).replace('-','.')}</span>{l.title}</a>)}</div>)}</div>:
+    tab==='题库'?(!bank?<p role="status">{error?<button className="xx-btn" onClick={()=>setRetry(n=>n+1)}>题库未能载入，点击重试</button>:'正在读取陪练题库…'}</p>:<><p>陪练题库共 {bank.length} 道，已关联知识点 {mapped.length} 道，待关联 {bank.length-mapped.length} 道。展开知识点可查看题目。</p><div className="xx-map">{TASKS.map(t=><div key={t.id} className="xx-task" style={{'--c':t.color}}><div className="xx-task-h"><b>{t.title}</b></div>{LABS.filter(l=>l.task===t.id).map(l=>{const qs=mapped.filter(q=>q.lab===l.id);return <details key={l.id}><summary>{l.title} · {qs.length} 题</summary>{link(l.id)}<ol>{qs.map(q=><li key={q.id}>{q.q}</li>)}</ol></details>})}</div>)}</div></>):
+    <><p>教学示例 · 选择下方知识点，进入对应课件。</p><div className="xx-map">{groups[tab].map(([title,ids])=><div className="xx-task" style={{'--c':'#58b5c7'}} key={title}><div className="xx-task-h"><b>{title}</b></div>{ids.map(link)}</div>)}</div></>}
+  </section>
+}
+
 export default function XiaoXinHome() {
   const [mode, setMode] = useState('chat')
   const [state, setState] = useState('idle')
@@ -749,7 +767,7 @@ export default function XiaoXinHome() {
           <nav className="xx-nav">
             <a href={COURSE}>课件</a><a href="/lulu">彔彔实操</a><a href="/aistudy/studio">教学工作台</a>
             <a href="#points">小信有礼</a>
-            <a href="#map">知识图谱</a>
+            <a href="#map">图谱</a>
             <a href="#tools">课堂工具</a>
             <a href="#wish">许愿池</a>
           </nav>
@@ -841,17 +859,7 @@ export default function XiaoXinHome() {
 
         <PointsSection me={teacher ? null : me} teacher={!!teacher} onRegister={() => setShowId(true)} bump={ptsBump} onSum={s => setPts(s?.balance ?? null)} />
 
-        <section className="xx-sec" id="map">
-          <div className="xx-sec-h"><div className="xx-k">知识图谱</div><h2>按任务找知识点，每一个都能动手做实验</h2><a className="xx-btn" href={COURSE}>打开完整课件 →</a></div>
-          <div className="xx-map">
-            {TASKS.map(t => (
-              <div key={t.id} className="xx-task" style={{ '--c': t.color }}>
-                <div className="xx-task-h"><span>{t.name}</span><b>{t.title}</b></div>
-                {LABS.filter(l => l.task === t.id).map(l => <a key={l.id} href={`${COURSE}#${l.id}`}><span className="n">{l.id.replace('k', '').replace('-', '.')}</span>{l.title}</a>)}
-              </div>
-            ))}
-          </div>
-        </section>
+        <CourseAtlas />
 
         <ToolLibrary />
 
@@ -1139,7 +1147,7 @@ ${ROSTER_CSS}
   .xx-score{margin-top:6px}.xx-score div,.xx-score .xx-pts{padding:4px 10px}
   .xx-chat{min-height:520px;max-height:none;height:75vh}
   .xx-map{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .xx-nav a:nth-child(n+2){display:none}
+  .xx-nav a:nth-child(n+2):not([href="#map"]){display:none}
   .xx-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
   .xx-chips::-webkit-scrollbar{display:none}
   .xx-chip{white-space:nowrap;flex:0 0 auto}
