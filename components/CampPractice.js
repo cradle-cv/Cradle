@@ -11,7 +11,7 @@ function lesson(hand,title,tip,bpm,chords,pattern='',sub=1,beats=4){
   for(const chord of chords.split(' ')){
     for(const action of (pattern||'L'))steps.push({chord,action})
   }
-  lessons.push({hand,title,tip,bpm,steps,sub,beats})
+  lessons.push({hand,title,tip,bpm,steps,sub,beats,chords:chords.split(' ')})
 }
 lesson(0,'四个方向','先松开上一个键，再按下一个。只换和弦，右手休息。',54,'C F G Am C G F C')
 lesson(0,'两指落位','两键按下要有重叠。松开后和弦会保留，别一直攥着。',48,'Dm Em Bm Cm Dm Em Bm Cm')
@@ -77,9 +77,45 @@ function generate(group){
     return {hand:2,title,tip,sub,beats,bpm,steps,chords}
   })
 }
-export default function CampPractice({api,listener,group}){
+export function FontSize({size,scale}){
+  return <div className="cf-font">
+    <button aria-label="缩小和弦" disabled={size<=16} onClick={()=>scale(size-4)}>A−</button>
+    <button aria-label="放大和弦" disabled={size>=52} onClick={()=>scale(size+4)}>A＋</button>
+  </div>
+}
+const moves={'0':'低音','1':'五弦','2':'四弦','3':'三弦','4':'二弦','5':'一弦','6':'↓','7':'↑','9':'止','.':'空','L':'换'}
+const method=[
+ '每拍换一次和弦。先在心里唱出下一个和弦，再换手。',
+ '小和弦之间匀速切换，先求连贯，再提速。',
+ '让相邻两个和弦的共同音延续，听其余声部怎样移动。',
+ '每拍一个和弦，听音高上行再回落。',
+ '大三和弦与七和弦交替，听同一根音上的色彩变化。',
+ '从 Dm7 经 G7 回到 Cmaj7，感受紧张与松弛。',
+ '拇指带出低音，其余三音逐个弹清楚。',
+ '从低到高再折返，保持每个音等长。',
+ '每拍下扫，第一拍稍重，后三拍放松。',
+ '正拍下扫，反拍上扫，手腕匀速摆动。',
+ '第三拍只摆手，让前一拍的声音延续。',
+ '下扫后立刻止音，听长短的反差。',
+ '低音稳住，高音往返，突出一弦。',
+ '每小节先拨低音，再轻扫两次。',
+ '每拍换和弦，换好再下扫。',
+ '每小节先拨低音，再接两下下扫、一下上扫。',
+ '三拍一小节，每拍均匀拨两次。',
+ '最后一个高音弹完再换和弦，下一拍低音落稳。',
+ '第三拍落空，紧接的上扫保持轻巧。',
+ '低音接轻扫。最后落在 Cmaj7，让余音自然消散。'
+]
+export function ChordLine({chords,choose,size,active=-1}){
+  return <div className="cf-chart" style={{'--sz':size+'px'}}>
+    {chords.map((n,j)=><button key={j} aria-pressed={j===active} onClick={()=>choose(n,j)}>{n}</button>)}
+  </div>
+}
+export default function CampPractice({api,listener,group,size,scale}){
   const course=group?generate(group):lessons
   const keys=group?Object.fromEntries(group.chords.map((chord,i)=>[chord,labels[i]])):grip
+  const [guided,guide]=useState(false)
+  const [selected,highlight]=useState(-1)
   const [id,pick]=useState(0),l=course[id]
   const [bpm,tempo]=useState(l.bpm),[phase,mode]=useState('idle')
   const [index,move]=useState(0),[feedback,tell]=useState(''),[result,report]=useState(null)
@@ -97,7 +133,13 @@ export default function CampPractice({api,listener,group}){
     window.addEventListener('blur',blur)
     return ()=>{window.removeEventListener('blur',blur);clearInterval(timer.current);if(!group&&session.current?.demo)api.current?.reset();session.current=null;listener.current=null}
   },[listener])
-  function choose(i){stop();pick(i);tempo(course[i].bpm)}
+  function choose(i){stop();pick(i);tempo(course[i].bpm);highlight(-1)}
+  useEffect(()=>{
+    if(!group)api.current?.chooseFree(l.chords[0],false)
+  },[id,api])
+  useEffect(()=>{
+    if(group){stop();highlight(-1)}
+  },[group?.label])
   async function start(demo){
     stop()
     const run={demo,lesson:l,marks:[],extra:0}
@@ -144,6 +186,8 @@ export default function CampPractice({api,listener,group}){
   const from=Math.floor(i/span)*span
   const next=l.steps.slice(i+1).find(x=>x.chord!==s.chord)
   const slice=l.steps.slice(from,from+span)
+  const pattern=l.steps.slice(0,l.steps.length/l.chords.length)
+  const per=pattern.length
   const countIn=index<0
   const bar=j=>Math.floor(j/span)+1
   const beatName=j=>1+Math.floor((j%span)/l.sub)+(j%l.sub?' &':'')
@@ -153,8 +197,18 @@ export default function CampPractice({api,listener,group}){
         {course.map((v,j)=>v.hand===l.hand&&<option key={j} value={j}>{String(j+1).padStart(2,'0')}　{v.title}</option>)}
       </select>
     </header>
-    {group&&<div style={{display:'flex',gap:5,flexWrap:'wrap',marginTop:7}}>{l.chords.map((n,j)=><span key={j} style={{color:j===bar(i)-1?'#ffbe75':'#eddac8',padding:'3px 5px',background:j===bar(i)-1?'#b3703933':'transparent'}}>{n} <small>{keys[n]}</small></span>)}</div>}
-    <p>{l.tip}</p>
+    <div className="cf-charthead">
+      <span>{guided?'节拍练习':'自由练习'}　·　{l.beats}/4　·　{per===1?'每拍换和弦':'每小节换和弦'}</span>
+      {!group&&<FontSize size={size} scale={scale}/>}
+    </div>
+    <ChordLine chords={l.chords} size={size} active={running?Math.floor(i/per):selected}
+      choose={(n,j)=>{if(!running){api.current?.chooseFree(n,!!group);highlight(j)}}}/>
+    {!guided&&<>
+      {l.hand!==0&&<div className="cf-pattern">{pattern.map((step,j)=><span key={j}><small>{beatName(j)}</small>{moves[step.action]}</span>)}</div>}
+      <p>{group?l.tip:method[id]}</p>
+    </>}
+    <button className="cf-guide" aria-expanded={guided} onClick={()=>{stop();guide(!guided)}}>{guided?'返回自由练习':'示范与跟拍 ›'}</button>
+    {guided&&<>
     <div className="cf-cue">
       <strong>{countIn?'预备 '+Math.ceil(-index/l.sub):hint(s,keys)}</strong>
       <span>{l.hand===2?'左手 '+keys[s.chord]+'　':''}{next?'接 '+next.chord+' '+keys[next.chord]:''}</span>
@@ -176,7 +230,8 @@ export default function CampPractice({api,listener,group}){
     {result?<div role="status"><p>命中 {result.hits} / {result.count}　多弹 {result.extra} 次　{result.hits===result.count&&!result.extra?'全中，试着加快 4 BPM。':'先慢 6 BPM，把不稳的拍子练顺。'}</p>
       {result.errors.length>0&&<details><summary>查看 {result.errors.length} 处偏差</summary>{result.errors.map(([j,msg])=><p key={j}>第 {bar(j)} 小节 · {beatName(j)} 拍　{hint(l.steps[j],keys)}　{msg}</p>)}</details>}
       {id<course.length-1&&<button onClick={()=>choose(id+1)}>下一课 · {course[id+1].title} ›</button>}
-    </div>:<p>{phase==='demo'?'示范中 · 跟着高亮读拍子':feedback||(group?'Q E Z C 或 [ ] 换组 · 先数一小节再弹':'键盘练习 · 自动回到 Q 八向组 · 先数一小节，亮拍再弹')}</p>}
+    </div>:<p>{phase==='demo'?'示范中 · 跟着高亮读拍子':feedback||'先数一小节，亮拍再弹'}</p>}
+    </>}
     <style>{`
       .cf-school header,.cf-cue,.cf-actions,.cf-actions label{display:flex;align-items:center;gap:6px}
       .cf-school header button,.cf-school .cf-actions button{min-height:30px;padding:5px 8px;border-radius:8px;white-space:nowrap;font-size:13px}

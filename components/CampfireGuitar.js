@@ -186,7 +186,7 @@ function LiveFire(){
     `}</style></>
 }
 
-export default function CampfireGuitar({ api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+export default function CampfireGuitar({ size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
 
   const hand = useRef(null)
   const padRef = useRef(null)
@@ -216,10 +216,12 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
   const [pad, setPad] = useState(null)
   const [horizontal,setHorizontal]=useState(false)
 
+  const [locked,lock]=useState(false)
+  const [help,showHelp]=useState(false)
   const [shift,setShift]=useState(false)
   const group=bank(groupIdx,shift)
   useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift])
-  const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set()})
+  const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set(),locked:false,release:null})
   const selectBank=useCallback((index,extended)=>{
     const state=keys.current
     const old=bank(state.index,state.shift)
@@ -232,6 +234,14 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
     if(!same||position>=0)setChord(bank(index,extended).chords[same?position:0])
   },[setChord])
 
+
+  const toggleExtension=useCallback(()=>{
+    const state=keys.current
+    clearTimeout(state.release)
+    state.locked=!state.locked
+    lock(state.locked)
+    selectBank(state.index,state.locked||state.shifts.size>0)
+  },[selectBank])
 
   const ensureAudio = useCallback(async () => {
     if (voiceRef.current && Tone.getContext().state==='running') return voiceRef.current
@@ -305,11 +315,24 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
   },[pluck,melody])
   useEffect(()=>{
     api.current={
+      chooseFree(name,keepBank){
+        if(!keepBank){
+          const state=keys.current
+          clearTimeout(state.release)
+          state.shifts.clear();state.held.clear()
+          state.locked=extensions.live.includes(name)
+          lock(state.locked)
+          selectBank(0,state.locked)
+        }
+        setChord(name)
+      },
       audio:ensureAudio,
       async prepare(name,keepBank){
         if(keepBank){setChord(name);return !!(await ensureAudio())}
         keys.current.held.clear()
         keys.current.shifts.clear()
+        clearTimeout(keys.current.release)
+        keys.current.locked=false;lock(false)
         selectBank(0,false)
         setChord(name)
         return !!(await ensureAudio())
@@ -334,6 +357,8 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
       },
       reset(){
         keys.current.shifts.clear()
+        clearTimeout(keys.current.release)
+        keys.current.locked=false;lock(false)
         keys.current.held.clear()
         selectBank(0,false)
       }
@@ -447,23 +472,33 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
     const aliases=['KeyN','KeyJ','KeyK','KeyL','Semicolon','Quote']
     const up=e=>{
       held.delete(e.code)
-      if(shifts.delete(e.code)&&!shifts.size)selectBank(state.index,false)
+      if(shifts.delete(e.code)&&!shifts.size&&!state.locked){
+        // 部分数字键盘会在数字事件前短暂送出 Shift 抬起。
+        clearTimeout(state.release)
+        state.release=setTimeout(()=>{
+          if(!state.locked&&!shifts.size)selectBank(state.index,false)
+        },55)
+      }
     }
     const reset=()=>{
+      clearTimeout(state.release)
       held.clear();shifts.clear()
-      if(state.shift)selectBank(state.index,false)
+      if(state.shift!==state.locked)selectBank(state.index,state.locked)
     }
     if(disabled)reset()
     const h=e=>{
       const a=e.target
       if(disabled||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||a?.isContentEditable||a?.closest?.('textarea,select,input:not([type=range])'))return
-      const k=e.code
+      const navigation={Insert:0,End:1,ArrowDown:2,PageDown:3,ArrowLeft:4,Clear:5,ArrowRight:6,Home:7,PageUp:9}
+      const k=e.location===3&&Object.hasOwn(navigation,e.key)?'Numpad'+navigation[e.key]:e.code
       if(k==='ShiftLeft'||k==='ShiftRight'){
-        if(!shifts.size)selectBank(state.index,true)
+        clearTimeout(state.release)
+        if(!state.shift)selectBank(state.index,true)
         shifts.add(k)
         return
       }
       if(k==='Space'&&a?.closest?.('audio'))return
+      if(k==='KeyR'){e.preventDefault();if(!e.repeat)toggleExtension();return}
       const alt=aliases.indexOf(k)
       if(alt<0&&!/^(Key[WASDQZCEX]|Space|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
       e.preventDefault()
@@ -491,7 +526,9 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
     window.addEventListener('keyup',up)
     window.addEventListener('blur',reset)
     return ()=>{window.removeEventListener('keydown',h);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset)}
-  },[disabled,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
+  },[disabled,toggleExtension,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
+
+  useEffect(()=>{const state=keys.current;return ()=>clearTimeout(state.release)},[])
 
   /* ---------- 手柄：左摇杆推和弦，右摇杆当拨弦板，L1 / R1 换组 ---------- */
   useEffect(() => {
@@ -532,7 +569,7 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
 
   return (
     <div className="cf-stage">
-      {practice&&<CampPractice api={api} listener={listener}/>}
+      {practice&&<CampPractice size={size} scale={scale} api={api} listener={listener}/>}
       <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><LiveFire/><div className="cf-light"/></div>
             <div className="cf-pad" ref={padRef} style={{cursor:horizontal?'ew-resize':'ns-resize'}}
         onPointerDown={onPadDown} onPointerMove={onPadMove} onPointerUp={onPadUp} onPointerCancel={onPadUp}
@@ -570,6 +607,11 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
           <span style={{ minWidth: 44, textAlign: 'center', color: 'rgba(255,220,170,0.75)' }}>{group.label}</span>
           <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
         </div>
+        <div className="cf-mini">
+          <button aria-pressed={locked} title="R 切换扩展和弦" onClick={toggleExtension}>{locked?'扩展已锁定':shift?'临时扩展':'扩展和弦'} · R</button>
+          <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
+        </div>
+        {help&&<div className="cf-help">WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>
 
       <div className="cf-playing">
@@ -578,7 +620,7 @@ export default function CampfireGuitar({ api, listener, onBank, practice, onChor
         <button onClick={()=>strum('down')} aria-label="向下扫弦">↓ 扫弦</button>
         <button onClick={()=>strum('up')} aria-label="向上扫弦">↑ 扫弦</button>
       </div>
-      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 至 5 或 N J K L ; ’ · 6 / 空格 ↓ · 7 ↑ · 9 止音'}</div>
+      {pad&&<div className="cf-keys">左摇杆选和弦　右摇杆拨弦　L1 / R1 换组</div>}
     </div>
   )
 }

@@ -16,6 +16,9 @@ const FONTS = [
 export default function CampfireSpace() {
   const api=useRef(null),listener=useRef(null)
   const [group,onBank]=useState(null)
+  const [size,resizeChords]=useState(32)
+  useEffect(()=>{try{const n=Number(localStorage.getItem('cf-chord-size'));if(n>=16&&n<=52)resizeChords(n)}catch{}},[])
+  const scale=n=>{resizeChords(n);try{localStorage.setItem('cf-chord-size',String(n))}catch{}}
   const [practice,train]=useState(false)
   const [notes,setNotes]=useState(false)
   const controls=useRef(null), melody=useRef(null)
@@ -100,8 +103,8 @@ export default function CampfireSpace() {
   })
 
   return <main className="cf-room">
-    <CampScore group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
-    <CampfireGuitar api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CampScore size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
+    <CampfireGuitar size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
@@ -157,6 +160,18 @@ export default function CampfireSpace() {
       .cf-keys{bottom:1%;opacity:.8;font-size:11px;letter-spacing:1px}
       @media(max-width:1080px){.cf-title{display:none}}
       @media(max-width:490px){.cf-room .cf-tools button{font-size:11px;padding:3px 4px}.cf-tools{right:1%;padding:0 3px}}
+      .cf-chart{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(24%,calc(var(--sz) * 2.9))),1fr));margin:12px 0;row-gap:10px}
+      .cf-room .cf-chart button{font:var(--sz)/1.26 Georgia,serif;padding:4px 1px;border-left:1px solid #ffdda543;color:#ffedcf;font-variant-numeric:lining-nums}
+      .cf-room .cf-chart button:is(:hover,[aria-pressed=true]){color:#ffc075;background:#ffac4914}
+      .cf-charthead,.cf-mini,.cf-font,.cf-pattern{display:flex;align-items:center;gap:5px}
+      .cf-charthead{justify-content:space-between;color:#d3b997;font-size:12px;margin-top:8px}
+      .cf-font{margin-left:auto}.cf-room .cf-font button,.cf-room .cf-mini button,.cf-room .cf-guide{padding:3px 8px;font-size:13px;min-height:30px;min-width:28px;border:1px solid #ffd79635;border-radius:20px}
+      .cf-room .cf-font button:disabled{opacity:.4}.cf-mini{white-space:nowrap;background:#071014b0;border-radius:24px}
+      .cf-help{font-size:12px;line-height:1.8;background:#091317eb;padding:10px;border-radius:10px;white-space:nowrap;position:absolute;top:100%;right:0}
+      .cf-room .cf-guide{border:0;padding-left:0;color:#cda879}.cf-pattern{justify-content:space-around;background:#ffffff07;border-radius:7px;padding:7px 1px;flex-wrap:wrap}
+      .cf-pattern span{display:grid;place-items:center;font-size:14px;min-width:22px;color:#ffdbac}.cf-pattern span small{margin:0;font-size:11px}
+      .cf-school{margin-top:6px}.cf-room .cf-school p{font-size:14px}
+      @media(max-width:540px){.cf-dial .cf-mini button{padding:2px 5px;font-size:11px}.cf-pattern span{font-size:12px}}
       .cf-notes{position:absolute;z-index:6;right:2%;top:8%;bottom:7%;width:min(420px,96%);display:flex;flex-direction:column;gap:12px;background:#081216ef;backdrop-filter:blur(14px);border:1px solid #ffdaa63b;border-radius:18px;padding:22px;overflow:auto}
       .cf-notes header{display:flex;align-items:center;justify-content:space-between;font-size:19px}.cf-notes p{line-height:1.7;max-height:20%;overflow:auto}
       .cf-notes textarea{flex:1;min-height:90px;background:#ffffff08;padding:14px;line-height:2;border-radius:10px;resize:none}
