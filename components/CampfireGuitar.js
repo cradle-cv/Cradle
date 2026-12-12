@@ -235,7 +235,28 @@ function readCustom(){
   }catch{}
   return defaults
 }
-function CustomEditor({value,save,close}){
+function ChordPicker({page,index,row,choose,back}){
+ const current=row[index]
+ const [root,pick]=useState(current.match(/^[A-G][#b]?/)[0])
+ const chords=options.find(([r])=>r===root)[1]
+ return <>
+   <header><button onClick={back} aria-label="返回全部方向">‹</button>
+    <b>{page?'X 扩展':'主组'} · {labels[index]}　{current}</b>
+    <button aria-label="取消更换" onClick={back}>×</button>
+   </header>
+   <p>根音</p>
+   <div className="cf-roots">{roots.map(r=><button key={r} aria-pressed={root===r} onClick={()=>pick(r)}>{r}</button>)}</div>
+   <p>选择和弦</p>
+   <div className="cf-choices">{chords.map(name=>{
+      const taken=row.indexOf(name)
+      return <button key={name} aria-pressed={current===name} onClick={()=>choose(name)}>{name}
+        {taken>=0&&<small>{taken===index?'当前':'互换 '+labels[taken]}</small>}
+      </button>
+   })}</div>
+ </>
+}
+function CustomEditor({value,save,close,initial}){
+ const [slot,open]=useState(initial)
  const ref=useRef(null)
  const [draft,set]=useState(value)
  const [error,warn]=useState('')
@@ -249,28 +270,29 @@ function CustomEditor({value,save,close}){
    const row=next[page],j=row.indexOf(name)
    if(j>=0)row[j]=row[i]
    row[i]=name
-   set(next)
+   if(initial)submit(next);else {set(next);open(null)}
  }
- function submit(){
-   try{localStorage.setItem(customStorage,JSON.stringify(draft))}
+ function submit(data){
+   try{localStorage.setItem(customStorage,JSON.stringify(data))}
    catch{warn('保存失败，请检查浏览器存储权限。');return}
-   save(draft)
+   save(data)
  }
  const names=['主组','X 扩展']
- return <dialog ref={ref} className="cf-bind" aria-label="编辑自定义和弦" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+ return <dialog ref={ref} className="cf-bind cf-custom" aria-label="编辑自定义和弦" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+   {slot?<ChordPicker page={slot.page} index={slot.index} row={draft[slot.page]} choose={name=>assign(slot.page,slot.index,name)} back={()=>initial?close():open(null)}/>:<>
    <header>自定义和弦<button aria-label="取消编辑" onClick={close}>×</button></header>
    <p>同一列选到已有和弦时，两个方向自动互换。</p>
    <div style={{display:'grid',gridTemplateColumns:'64px 1fr 1fr',gap:6,alignItems:'center',textAlign:'center',fontSize:14,color:'#ffcf97'}}>
      <span>方向</span><b>主组</b><b>X 扩展</b>
      {labels.map((key,i)=><div key={key} style={{display:'contents'}}>
        <span style={{fontFamily:'monospace',textAlign:'left'}}>{'↑↗→↘↓↙←↖'[i]} {key}</span>
-       {draft.map((row,p)=><select key={p} style={{width:'100%',minWidth:0,background:p?'#30261d':'#142628'}} aria-label={names[p]+' '+key} value={row[i]} onChange={e=>assign(p,i,e.target.value)}>
-         {options.map(([root,list])=><optgroup key={root} label={root}>{list.map(n=><option key={n} value={n}>{n}</option>)}</optgroup>)}
-       </select>)}
+       {draft.map((row,p)=><button key={p} className="cf-slot" data-layer={p} aria-label={names[p]+' '+key+' '+row[i]} onClick={()=>open({page:p,index:i})}>{row[i]} <span>⌄</span></button>)}
      </div>)}
    </div>
-   <p role="status">{error||'保存在当前浏览器。按 X 切换两组，9 止音。'}</p>
-   <footer><button onClick={()=>set(defaults)}>恢复默认</button><button onClick={submit}>保存并演奏</button></footer>
+   <p role="status">保存在当前浏览器。按 X 切换两组，9 止音。</p>
+   <footer><button onClick={()=>set(defaults)}>恢复默认</button><button onClick={()=>submit(draft)}>保存并演奏</button></footer>
+ </>}
+ {error&&<p role="alert">{error}</p>}
  </dialog>
 }
 
@@ -830,9 +852,13 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
 
   return (
     <div className="cf-stage">
-      {editing==='custom'&&<CustomEditor value={custom} close={()=>editKeys(false)} save={next=>{
+      {(editing==='custom'||editing?.slot)&&<CustomEditor initial={editing?.slot||null} value={custom} close={()=>editKeys(false)} save={next=>{
         const state=keys.current
-        const slot=Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
+        const slot=editing?.slot?.index??Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
+        if(editing?.slot){
+          state.shift=state.locked=!!editing.slot.page
+          lock(state.locked);setShift(state.shift)
+        }
         setCustom(next)
         setChord(next[Number(state.shift)][slot])
         editKeys(false)
@@ -862,8 +888,12 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
             return (
               <g key={name + i} role="radio" aria-checked={on} aria-label={name}>
                 <path d={seg(i, 44, 92)} fill={on ? 'rgba(255,160,80,0.26)' : 'rgba(255,190,130,0.04)'} stroke={on ? 'rgba(255,200,140,0.75)' : 'rgba(255,170,100,0.14)'} strokeWidth={on ? 1.4 : 1} style={{ transition: 'all .18s' }} />
-                <text x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 3 ? 11 : 14}
-                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}</text>
+                <text {...(group.id==='custom'?{
+                  className:'cf-wheel-name',
+                  onPointerDown:e=>e.stopPropagation(),
+                  onClick:e=>{if(!disabled){showHelp(false);editKeys({slot:{page:Number(shift),index:i}})}}
+                }:{})} x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 3 ? 11 : 14}
+                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}{group.id==='custom'&&<title>点击更换 {labels[i]} 的和弦</title>}</text>
                 <text x={100 + 86 * Math.cos(am)} y={100 + 86 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="monospace" fontSize="8" fill="rgba(255,225,182,0.72)">{labels[i]}</text>
               </g>
             )
@@ -891,6 +921,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
         </>}
+        {group.id==='custom'&&<small style={{color:'#fff2d9',marginTop:5,whiteSpace:'nowrap',textShadow:'0 1px 4px #000'}}>点和弦名更换 · 点扇区演奏</small>}
         {song?.tab&&guide?<Picking {...{guide,song,chord,glow}}/>:showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
         {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>

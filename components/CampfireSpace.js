@@ -229,7 +229,22 @@ export default function CampfireSpace() {
       .cf-room .cf-bind footer button:last-child{background:#ffc589;color:#261609;border-radius:24px;padding:6px 20px}
       @media(max-width:480px){.cf-bind{padding:12px}.cf-bind label{font-size:12px;padding:4px}.cf-bind select{width:46px}.cf-dial .cf-mini{align-self:end;gap:2px}.cf-room .cf-mini button{font-size:11px;padding:3px 5px}}
       .cf-banks{background:#0f181bd9;color:#ffe1ba;font:15px Georgia,serif;text-align:center;cursor:pointer;padding:4px 6px;border:1px solid #ffce9838;border-radius:15px}
-      .cf-banks option{background:#122023;color:#ffead1}
+      .cf-room select,.cf-room select option,.cf-room select optgroup{color-scheme:dark;background-color:#122023!important;color:#fff3da!important;-webkit-text-fill-color:#fff3da}
+      .cf-room .cf-wheel-name{cursor:pointer;pointer-events:bounding-box;fill:#fff5da;paint-order:stroke;stroke:#100d09;stroke-width:1.3px}
+      .cf-room .cf-wheel-name:hover{fill:#ffca7a;text-decoration:underline}
+      .cf-room .cf-custom{color-scheme:dark;background:linear-gradient(140deg,#132428,#221c16);color:#fff4df}
+      .cf-room .cf-custom p{color:#f3d5ad}
+      .cf-room .cf-custom button{color:#fff6e3!important;-webkit-text-fill-color:currentColor;line-height:1.25}
+      .cf-room .cf-custom .cf-slot,.cf-room .cf-custom :is(.cf-roots,.cf-choices) button{font:600 17px Georgia,serif;border:1px solid #63817e;border-radius:9px;background:#1a3436;min-height:36px;padding:5px 3px}
+      .cf-room .cf-custom .cf-slot span{float:right;padding-right:6px;color:#ffd799}
+      .cf-room .cf-custom .cf-slot[data-layer="1"]{background:#3c2c21;border-color:#957554}
+      .cf-room .cf-custom .cf-roots,.cf-room .cf-custom .cf-choices{display:grid;gap:6px;grid-template-columns:repeat(6,1fr)}
+      .cf-room .cf-custom .cf-choices{grid-template-columns:repeat(3,1fr)}
+      .cf-room .cf-custom .cf-choices button{min-height:54px}
+      .cf-room .cf-custom small{display:block;font:12px system-ui;margin-top:2px}
+      .cf-room .cf-custom button:is(:hover,:focus-visible){outline:2px solid #ffe1ad;outline-offset:1px}
+      .cf-room .cf-custom button[aria-pressed=true],.cf-room .cf-custom footer button:last-child{color:#231609!important;background:#ffcd8a;border-color:#ffdbac}
+      @media(max-width:400px){.cf-room .cf-custom .cf-roots{grid-template-columns:repeat(5,1fr)}}
       .cf-grip{pointer-events:none;display:flex;align-items:center;justify-content:space-evenly;width:clamp(178px,19vw,256px);margin-top:12px;padding:9px;background:linear-gradient(120deg,#131e20ed,#201911c9);border-radius:17px;border:1px solid #ffdb9947;gap:4px}
       .cf-grip div{text-align:center}.cf-grip strong{display:block;font:clamp(18px,2vw,29px) Georgia,serif;color:#ffd196}
       .cf-grip small{display:inline-block;font:14px monospace;color:#ffecd1;background:#ffe6b211;border:1px solid #ffdda53d;padding:2px 7px;border-radius:6px;margin-top:7px}
