@@ -1,6 +1,5 @@
 'use client'
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {supabase} from '@/lib/supabase'
 import {labels} from './campKeys'
 import {rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
 
@@ -142,15 +141,7 @@ function Editor({row,save,cancel,busy}){
  <div className="cb-grid">{keys.map((c,i)=><label key={i}>{c||'空'}<select aria-label={(c||'空')+' 键位'} value={i} onChange={e=>swap(i,+e.target.value)}>{keys.map((other,j)=><option key={j} value={j}>{j>=8?'X'+Math.floor(j/8)+' ':''}{labels[j%8]}{i!==j&&other?' · '+other:''}</option>)}</select></label>)}</div>
  </>
 }
-export default function CampBook({active,setSong,api,listener,size,clip}){
- const [uid,user]=useState(undefined)
- useEffect(()=>{
-  const {data}=supabase.auth.onAuthStateChange((_,s)=>user(s?.user?.id||null))
-  return ()=>data.subscription.unsubscribe()
- },[])
- return uid===undefined?<p>读取曲库…</p>:<Shelf key={uid||'guest'} {...{uid,active,setSong,api,listener,size,clip}}/>
-}
-function Shelf({uid,active,setSong,api,listener,size,clip}){
+export default function CampBook({uid,active,setSong,api,listener,size,clip}){
  const [rows,fill]=useState([]),[song,play]=useState(null),[draft,edit]=useState(null),[q,search]=useState('')
  const [err,error]=useState(''),[busy,wait]=useState(false)
  async function task(fn){
@@ -210,8 +201,8 @@ function Shelf({uid,active,setSong,api,listener,size,clip}){
  <label>＋ 导入曲谱<input type="file" multiple aria-label="导入曲谱" disabled={busy} accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.tab,.cho,.pro,.chordpro" onChange={e=>{const files=Array.from(e.target.files);e.target.value='';task(()=>intake(files))}}/></label>
  <button onClick={()=>edit(empty())}>粘贴曲谱</button>
  {clip&&<button onClick={()=>edit({...empty(),title:'扒谱草稿',chart:clip()})}>保存扒谱和弦</button>}
- <small>{uid?'个人云端':'当前浏览器'}</small></div>
- <p>同一首可多选图片，附一份文字谱。{!uid&&'登录后可使用个人云端曲库。'}</p>
+ <small>个人云端</small></div>
+ <p>同一首可多选图片，附一份文字谱。</p>
  {rows.length>3&&<input aria-label="搜索曲目" placeholder="搜索曲目" value={q} onChange={e=>search(e.target.value)}/>}
  {rows.filter(v=>v.title.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.touched.localeCompare(a.touched)).map(v=><div className="cb-row" key={v.id}>
  <button aria-label={'收藏 '+v.title} aria-pressed={v.favorite} onClick={()=>task(async()=>{await update(uid,v.id,{favorite:!v.favorite});await refresh()})}>{v.favorite?'★':'☆'}</button>

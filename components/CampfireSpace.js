@@ -3,9 +3,12 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import CampRecorder from './CampRecorder'
-import CampScore from './CampScore'
+import dynamic from 'next/dynamic'
+import {supabase} from '@/lib/supabase'
 import ResidencyExitButton from '@/components/ResidencyExitButton'
 import CampfireGuitar from '@/components/CampfireGuitar'
+
+const CampScore=dynamic(()=>import('./CampScore'),{ssr:false})
 
 const FONTS = [
   { id: 'serif', label: '宋体', family: '"Noto Serif SC", "Source Han Serif SC", serif' },
@@ -24,6 +27,23 @@ export default function CampfireSpace() {
   const [notes,setNotes]=useState(false)
   const controls=useRef(null), melody=useRef(null)
   const [score,setScore]=useState(false)
+  const [account,setAccount]=useState(null)
+  const [granted,grant]=useState(null)
+  const allowed=!!account&&granted===account
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((_,session)=>setAccount(session?.user?.id??null))
+    return ()=>data.subscription.unsubscribe()
+  },[])
+  useEffect(()=>{
+    let current=true
+    setScore(false);setSong(null);grant(null)
+    if(account){
+      supabase.rpc('can_use_campfire_songs').then(({data,error})=>{
+        if(current&&!error&&data===true)grant(account)
+      })
+    }
+    return ()=>{current=false}
+  },[account])
   const audioRef = useRef(null)
   const lastChordAtRef = useRef(0)
 
@@ -104,14 +124,14 @@ export default function CampfireSpace() {
   })
 
   return <main className="cf-room">
-    <CampScore setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
-    <CampfireGuitar song={score&&!notes?song:null} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    {allowed&&<CampScore uid={account} setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>}
+    <CampfireGuitar song={allowed&&score&&!notes?song:null} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
       <CampRecorder api={api}/>
       <button aria-pressed={practice} onClick={()=>{train(!practice);setNotes(false);setScore(false);setShowMixer(false)}}>练习</button>
-      <button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>我的曲谱</button>
+      {allowed&&<button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>我的曲谱</button>}
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
       <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>火声</button>
       <button aria-expanded={notes} onClick={()=>{train(false);setNotes(!notes)}}>手记 {chordSequence.length||''}</button>

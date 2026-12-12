@@ -53,30 +53,18 @@ export function parse(chart,layout=[]){
 const bucket=supabase.storage.from('campfire-scores')
 const table=()=>supabase.from('campfire_songs')
 async function check(p){const {error,data}=await p;if(error)throw error;return data}
-async function local(method,key,value){
- const db=await new Promise((resolve,reject)=>{
-   const r=indexedDB.open('cradle-songs',1)
-   r.onupgradeneeded=()=>r.result.createObjectStore('scores')
-   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
- })
- try{return await new Promise((resolve,reject)=>{
-   const tx=db.transaction('scores','readwrite'),s=tx.objectStore('scores')
-   const req=method==='put'?s.put(value,key):method==='delete'?s.delete(key):method==='all'?s.getAll():s.get(key)
-   tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error)
- })}finally{db.close()}
-}
 export async function list(uid){
- if(!uid)return (await local('all')).map(({files,...row})=>row)
+
  return check(table().select('id,title,favorite,touched').eq('owner_id',uid).order('touched',{ascending:false}))
 }
 export async function get(uid,id){
- if(!uid)return local('get',id)
+
  const row=await check(table().select('*').eq('owner_id',uid).eq('id',id).single())
  const files=await Promise.all(row.pages.map((ext,i)=>check(bucket.download(uid+'/'+id+'/'+i+'.'+ext))))
  return {...row,files}
 }
 export async function add(uid,row,files){
- if(!uid)return local('put',row.id,{...row,files})
+
  const paths=[]
  try{
    for(const [i,file] of files.entries()){
@@ -88,12 +76,10 @@ export async function add(uid,row,files){
  }catch(err){if(paths.length)await bucket.remove(paths);throw err}
 }
 export async function update(uid,id,data){
- if(uid)return check(table().update(data).eq('owner_id',uid).eq('id',id).select('id').single())
- const old=await local('get',id)
- if(old)await local('put',id,{...old,...data})
+ return check(table().update(data).eq('owner_id',uid).eq('id',id).select('id').single())
 }
 export async function remove(uid,id){
- if(!uid)return local('delete',id)
+
  const {pages}=await check(table().delete().eq('owner_id',uid).eq('id',id).select('pages').single())
  if(pages.length)await check(bucket.remove(pages.map((ext,i)=>uid+'/'+id+'/'+i+'.'+ext)))
 }
