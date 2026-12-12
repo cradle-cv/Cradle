@@ -268,7 +268,7 @@ function ChordGrip({name,shape,shortcut,glow}){
   </aside>
 }
 
-export default function CampfireGuitar({ size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+export default function CampfireGuitar({ song,size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
 
   const hand = useRef(null)
   const padRef = useRef(null)
@@ -287,6 +287,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
   const [groupIdx, setGroupIdx] = useState(0)
   const [chord, renderChord] = useState('C')
   const setChord=useCallback(name=>{
+    if(!name)return
     if(!CHORD_LIB[name]) {
       const shape=voicing(name)
       if(!shape)return
@@ -304,7 +305,31 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
   const [locked,lock]=useState(false)
   const [help,showHelp]=useState(false)
   const [shift,setShift]=useState(false)
-  const group=bank(groupIdx,shift)
+  const [page,turn]=useState(0)
+  const songRef=useRef(null)
+  const group=song?{label:song.title,chords:song.keys.slice(page*8,page*8+8)}:bank(groupIdx,shift)
+  const flip=useCallback((delta=1)=>{
+    const active=songRef.current
+    if(!active)return
+    const n=Math.ceil(active.keys.length/8)
+    active.page=(active.page+delta+n)%n
+    turn(active.page)
+  },[])
+  useEffect(()=>{
+    if(!song)return
+    const previous=chordRef.current
+    const state=keys.current
+    clearTimeout(state.release);state.held.clear();state.shifts.clear()
+    const p=Math.floor(song.keys.indexOf(song.first)/8)
+    songRef.current={...song,page:Math.max(0,p)}
+    turn(songRef.current.page)
+    setChord(song.first)
+    return ()=>{
+      songRef.current=null;state.held.clear()
+      state.shift=state.locked;setShift(state.locked)
+      setChord(previous)
+    }
+  },[song,setChord])
   useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift])
   const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set(),locked:false,release:null})
   const selectBank=useCallback((index,extended)=>{
@@ -363,7 +388,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
       node.animate([{transform:getComputedStyle(node).transform},{transform:'rotate('+((s-2.5)*vel*2.4)+'deg)'},{transform:'rotate(0deg)'}],{duration:270,delay:delay*1000,easing:'ease-out'})
     }
     if (v) { const when = Tone.immediate() + .012 + delay;
-      if(v.stopped){v.gate.gain.rampTo(1,.012,Tone.immediate());v.stopped=false} if (note) v.play(note, vel, when); else v.mute(OPEN[s], vel, when) }
+      if(v.stopped){v.gate.gain.rampTo(1,.012,Tone.immediate());v.stopped=false} if (note) v.play(songRef.current?.capo?Tone.Frequency(note).transpose(songRef.current.capo).toNote():note, vel, when); else v.mute(OPEN[s], vel, when) }
     if (note && melody.current?.s!==s) noteHit(s, vel)
   }, [noteHit])
 
@@ -493,6 +518,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
   },[ensureAudio,selectBank,setChord,single,strum,silence])
 
   const changeGroup = useCallback(d => {
+    if(songRef.current)return flip(d)
     const {index,shift}=keys.current
     selectBank((index+d+CHORD_GROUPS.length)%CHORD_GROUPS.length,shift)
   },[selectBank])
@@ -587,8 +613,8 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     if (Math.hypot(x, y) < r.width * 0.14) return
     const ang = (Math.atan2(y, x) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
     const i = Math.floor(ang / (TAU / 8)) % 8
-    setChord(bank(groupIdx,shift).chords[i])
-  }, [groupIdx,shift,setChord])
+    setChord(group.chords[i])
+  }, [groupIdx,shift,setChord,song,page])
   const onWheelDown = e => { if (disabled) return; e.preventDefault(); wheelRef.current.setPointerCapture(e.pointerId); wheelDrag.current = true; pickFromPoint(e.clientX, e.clientY); ensureAudio() }
   const onWheelMove = e => { if (wheelDrag.current) pickFromPoint(e.clientX, e.clientY) }
   const onWheelUp = () => { wheelDrag.current = false }
@@ -619,6 +645,18 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
       if(editing||disabled||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||a?.isContentEditable||a?.closest?.('textarea,select,input:not([type=range])'))return
       const navigation={Insert:0,End:1,ArrowDown:2,PageDown:3,ArrowLeft:4,Clear:5,ArrowRight:6,Home:7,PageUp:9}
       const k=e.location===3&&Object.hasOwn(navigation,e.key)?'Numpad'+navigation[e.key]:e.code
+      const active=songRef.current
+      if(active){
+        if(k==='KeyX'||k.startsWith('Bracket')){
+          e.preventDefault()
+          if(!e.repeat)flip(k==='BracketLeft'?-1:1)
+          return
+        }
+        if(k==='ShiftLeft'||k==='ShiftRight'||k==='KeyR'||bindings[k])return
+        if(k==='ArrowLeft'||k==='ArrowRight'){
+          e.preventDefault();active.jump(k==='ArrowLeft'?-1:1);return
+        }
+      }
       if(k==='ShiftLeft'||k==='ShiftRight'){
         clearTimeout(state.release)
         if(!state.shift)selectBank(state.index,true)
@@ -647,7 +685,8 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
         return
       }
       held.add(k)
-      setChord(bank(state.index,state.shift).chords[direction(k,held)])
+      const pos=direction(k,held)
+      setChord(active?active.keys[active.page*8+pos]:bank(state.index,state.shift).chords[pos])
       ensureAudio()
     }
     window.addEventListener('keydown',h)
@@ -670,7 +709,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
       const [lx, ly, , ry] = [gp.axes[0] || 0, gp.axes[1] || 0, gp.axes[2] || 0, gp.axes[3] || 0]
       if (Math.hypot(lx, ly) > 0.6) {
         const ang = (Math.atan2(ly, lx) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
-        const name = bank(groupIdx,shift).chords[Math.floor(ang / (TAU / 8)) % 8]
+        const name = group.chords[Math.floor(ang / (TAU / 8)) % 8]
         if (name !== chordRef.current) setChord(name)
       }
       const { h: ph } = geo.current
@@ -685,7 +724,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [disabled, groupIdx, shift, setChord, crossStrings, changeGroup, ensureAudio])
+  }, [disabled, groupIdx, shift, song,page,setChord, crossStrings, changeGroup, ensureAudio])
 
   /* ---------- 画面 ---------- */
   const seg = (i, r0, r1) => {
@@ -716,6 +755,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
           </defs>
           <circle cx="100" cy="100" r="96" fill="url(#cgWheel)" stroke="rgba(255,170,90,0.12)" />
           {group.chords.map((name, i) => {
+            if(!name)return null
             const on = name === chord
             const am = -Math.PI / 2 + i * (TAU / 8)
             return (
@@ -730,7 +770,11 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
           <circle cx="100" cy="100" r="40" fill="rgba(7,15,19,0.5)" stroke="rgba(255,170,90,0.2)" />
           <text x="100" y="100" textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
         </svg>
-        <div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,231,199,0.92)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
+        {song?<div className="cf-mini" style={{marginTop:8}}>
+          <span style={{maxWidth:'12ch',padding:'5px 8px',overflow:'hidden',textOverflow:'ellipsis'}}>{song.title}</span>
+          {song.keys.length>8&&<button onClick={()=>flip()}>{page?'扩展 '+page:'主组'} · X</button>}
+          <button onClick={song.exit}>退出</button>
+        </div>:<><div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,231,199,0.92)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
           <button type="button" onClick={() => changeGroup(-1)} aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
           <select className="cf-banks" aria-label="选择和弦组" value={groupIdx} onChange={e=>{selectBank(Number(e.target.value),keys.current.shift);e.target.blur()}}>
             {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{g.label}{shift?' ＋':''}</option>)}
@@ -742,8 +786,9 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
           <button aria-label="换组快捷键" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys(true)}}>键位{codeFor(bindings,group.id)?.slice(3) && ' · '+codeFor(bindings,group.id).slice(3)}</button>
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
-        {showFingering&&cur&&!help&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
-        {help&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
+        </>}
+        {showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
+        {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>
 
       <div className="cf-playing">

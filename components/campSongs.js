@@ -1,0 +1,99 @@
+import {supabase} from '@/lib/supabase'
+import {voicing,labels} from './campKeys'
+export const rice="{title: 米店}\n{artist: 张玮玮}\n{key: C}\n{capo: 2}\n{time: 3/4}\n{tempo: 122}\n{comment: 吉他秀吧 阿辉 编配 · 和弦导读，按原谱编号，非逐音谱}\n\n{comment: 前奏 · 1}\n| [C] | [C] | [Em] | [Em] |\n| [Am7] | [Am7] | [G6] | [G6] |\n| [Fmaj7] | [Fmaj7] | [Am] | [Am] |\n| [D6] | [D6] | [G] | [G] |\n\n{comment: 主歌 · 17}\n| [C] | [C] | [Em] | [Em] |\n| [Am7] | [Am7] | [G6] | [G6] |\n| [Fmaj7] | [Fmaj7] | [Am] | [Am] |\n| [D6] | [D6] | [G] |\n\n{comment: 第一房 · 返回 17 · 32}\n| [G] |\n\n{comment: 第二房 · 33}\n| [G] |\n\n{comment: 副歌 · 34}\n| [C] | [C] | [Em] | [Em] |\n| [Am7] | [Am7] | [G6] | [G6] |\n| [Fmaj7] | [Fmaj7] | [Am] | [Am] |\n| [D6] | [D6] | [G] | [G] |\n\n{comment: 间奏 · 50}\n| [G] | [C] | [C] | [Em] |\n| [Em] | [Am7] | [Am7] | [G6] |\n| [G6] | [Fmaj7] | [Fmaj7] | [Fmaj7] [Am] |\n| [Am] | [D6] | [D6] | [G] |\n| [G] | [C] | [C] | [Em] |\n| [Em] | [Am7] | [Am7] | [G6] |\n| [G6] | [Fmaj7] | [Fmaj7] | [Am] |\n| [Am] | [D6] | [D6] | [G] |\n| [G] |\n\n{comment: 主歌 · 83}\n| [C] | [C] | [Em] | [Em] |\n| [Am7] | [Am7] | [G6] | [G6] |\n| [Fmaj7] | [Fmaj7] | [Am] | [Am] |\n| [D6] | [D6] | [G] |\n\n{comment: 第一房 · 返回 83 · 98}\n| [G] |\n\n{comment: 第二房 · 99}\n| [G] |\n\n{comment: 副歌 · 100}\n| [C] | [C] | [Em] | [Em] |\n| [Am7] | [Am7] | [G6] | [G6] |\n| [Fmaj7] | [Fmaj7] | [Am] | [Am] |\n| [D6] | [D6] | [G] | [G] |\n\n{comment: 尾奏 · 116}\n| [G] | [G] | [C] | [C] |\n| [Em] | [Em] | [Am7] | [Am7] |\n| [G6] | [G6] | [Fmaj7] | [Fmaj7] |\n| [Fmaj7] [Am] | [Am] | [D6] | [D6] |\n| [G] | [G] | [C] | [C] |\n| [Em] | [Em] | [Am7] | [Am7] |\n| [G6] | [G6] | [Fmaj7] | [Fmaj7] |\n| [Am] | [Am] | [D6] | [D6] |\n| [G] | [G] |\n"
+export const hashes=['c193276f9cd6d85ce20337d984c0634edc39ea88a4303099b09006f65442ef4e','e006e250b77851b5b125b9ae834c98bebc62781192c941dd5fefa975c89ccb77','808911968990e100ccaeba6186b3fa29aacc5b58ada361393e04eec3558bb13a']
+export async function pageNumber(f){
+ const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer())
+ return hashes.indexOf(Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join(''))
+}
+export const meta=(text,key)=>text.match(new RegExp('\\{'+key+':\\s*([^}]+)\\}','i'))?.[1]?.trim()
+export function parse(chart,layout=[]){
+ const steps=[],bad=new Set(),freq=new Map()
+ let bar=0,part='',repeat=0
+ for(const line of chart.replaceAll('♭','b').replaceAll('♯','#').split(/\r?\n/)){
+   const mark=meta(line,'comment')||meta(line,'c')
+   if(mark){part=mark;repeat=Number(mark.match(/返回\s*(\d+)/)?.[1])||0;continue}
+   const clean=line.replace(/\{[^}]*\}/g,'').trim()
+   if(!clean)continue
+   const inline=/\[[A-G]/.test(clean)
+   if(!inline&&!/^[A-Ga-z0-9#|:\/\s.+°(),%-]+$/.test(clean))continue
+   const chunks=clean.includes('|')?clean.split('|'):inline?[clean]:clean.split(/\s+/)
+   for(const chunk of chunks){
+     const notes=inline?Array.from(chunk.matchAll(/\[([A-G][^\]]*)\]/g),m=>m[1]):chunk.split(/[\s,:]+/).filter(x=>/^[A-G][#b]?(?:[mM\d+°]|sus|dim|aug|add|\/|$)/.test(x))
+     if(!notes.length)continue
+     bar++
+     for(const c of notes){
+       if(!voicing(c)&&!['Dsus4','Dsus2','Asus2','Cadd9'].includes(c)){bad.add(c);continue}
+       steps.push({c,bar,part})
+       freq.set(c,(freq.get(c)||0)+1)
+     }
+     if(repeat>0&&repeat<bar&&steps.length<5000){
+       const again=steps.filter(s=>s.bar>=repeat&&s.bar<bar)
+       for(const item of again)steps.push({...item,part:'反复 · '+item.part})
+       repeat=0
+     }
+   }
+ }
+ const order=[...freq.keys()].sort((a,b)=>freq.get(b)-freq.get(a))
+ const wheel=[]
+ const prefs=['C B#','Bm Am7','Am','Em','G','Dm D6','F Fmaj7','Cm G6']
+ for(let i=0;i<order.length;i+=8){
+   const batch=order.slice(i,i+8),row=Array(8).fill('')
+   for(const c of batch){
+     const at=prefs.findIndex((v,k)=>!row[k]&&v.split(' ').includes(c))
+     if(at>=0)row[at]=c
+   }
+   for(const c of batch)if(!row.includes(c))row[row.indexOf('')]=c
+   wheel.push(...row)
+ }
+ const valid=Array.isArray(layout)&&layout.length===wheel.length&&layout.slice().sort().join('|')===wheel.slice().sort().join('|')
+ const keys=valid?layout:wheel
+ return {steps,keys,bad:[...bad],order,capo:Math.min(12,Math.max(0,parseInt(meta(chart,'capo'))||0)),shortcut:c=>labels[keys.indexOf(c)%8]}
+}
+const bucket=supabase.storage.from('campfire-scores')
+const table=()=>supabase.from('campfire_songs')
+async function check(p){const {error,data}=await p;if(error)throw error;return data}
+async function local(method,key,value){
+ const db=await new Promise((resolve,reject)=>{
+   const r=indexedDB.open('cradle-songs',1)
+   r.onupgradeneeded=()=>r.result.createObjectStore('scores')
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)
+ })
+ try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('scores','readwrite'),s=tx.objectStore('scores')
+   const req=method==='put'?s.put(value,key):method==='delete'?s.delete(key):method==='all'?s.getAll():s.get(key)
+   tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error)
+ })}finally{db.close()}
+}
+export async function list(uid){
+ if(!uid)return (await local('all')).map(({files,...row})=>row)
+ return check(table().select('id,title,favorite,touched').eq('owner_id',uid).order('touched',{ascending:false}))
+}
+export async function get(uid,id){
+ if(!uid)return local('get',id)
+ const row=await check(table().select('*').eq('owner_id',uid).eq('id',id).single())
+ const files=await Promise.all(row.pages.map((ext,i)=>check(bucket.download(uid+'/'+id+'/'+i+'.'+ext))))
+ return {...row,files}
+}
+export async function add(uid,row,files){
+ if(!uid)return local('put',row.id,{...row,files})
+ const paths=[]
+ try{
+   for(const [i,file] of files.entries()){
+     const path=uid+'/'+row.id+'/'+i+'.'+row.pages[i]
+     await check(bucket.upload(path,file,{contentType:row.pages[i]==='pdf'?'application/pdf':'image/'+row.pages[i]}))
+     paths.push(path)
+   }
+   await check(table().insert({...row,owner_id:uid}))
+ }catch(err){if(paths.length)await bucket.remove(paths);throw err}
+}
+export async function update(uid,id,data){
+ if(uid)return check(table().update(data).eq('owner_id',uid).eq('id',id).select('id').single())
+ const old=await local('get',id)
+ if(old)await local('put',id,{...old,...data})
+}
+export async function remove(uid,id){
+ if(!uid)return local('delete',id)
+ const {pages}=await check(table().delete().eq('owner_id',uid).eq('id',id).select('pages').single())
+ if(pages.length)await check(bucket.remove(pages.map((ext,i)=>uid+'/'+id+'/'+i+'.'+ext)))
+}

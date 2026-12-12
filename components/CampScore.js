@@ -1,7 +1,8 @@
 'use client'
-import CampPractice,{FontSize,ChordLine} from './CampPractice'
+import CampBook from './CampBook'
+import CampPractice,{FontSize} from './CampPractice'
 import {useState,useEffect,useRef} from 'react'
-import {pitch,tuning,voicing} from './campKeys'
+import {pitch,tuning} from './campKeys'
 
 function fret(n){
   if(n==null)return null
@@ -42,17 +43,13 @@ function Roll({slots,index,piano,go,choose}){
     })}
   </svg>
 }
-function ScoreText({value,choose,size}){
-  return <pre style={{whiteSpace:'pre',font:size+'px/1.7 monospace'}}>{value.split(/(\b[A-G][#b]?(?:maj7|m7b5|m7|m|5|7|sus[24]|add9)?\b)/g).map((s,i)=>i%2&&(voicing(s)||['Cadd9','Dsus2','Dsus4','Asus2'].includes(s))?<button className="cf-token" key={i} onClick={()=>choose(s)}>{s}</button>:s)}</pre>
-}
-
-export default function CampScore({size,scale,controls,open,melody,group,api,listener}){
-  const [sheet,setSheet]=useState(null),[src,setSrc]=useState('')
+export default function CampScore({setSong,size,scale,controls,open,melody,group,api,listener}){
+  const [src,setSrc]=useState('')
   const [slots,setSlots]=useState([]),[msg,status]=useState(''),[err,error]=useState('')
   const [piano,setPiano]=useState(false),[time,clock]=useState(0),[speed,rate]=useState(1)
-  const [view,setView]=useState('sheet'),[zoom,resize]=useState(100),[follow,link]=useState(false)
-  const [scroll,roll]=useState(0)
-  const audio=useRef(null),job=useRef(0),worker=useRef(null),paper=useRef(null)
+  const [view,setView]=useState('sheet'),[follow,link]=useState(false)
+
+  const audio=useRef(null),job=useRef(0),worker=useRef(null)
   const index=Math.min(slots.length-1,Math.floor(time*8)),current=slots[index],tab=fret(current?.note)
   const [assist,assistSet]=useState(false)
   useEffect(()=>{
@@ -63,27 +60,10 @@ export default function CampScore({size,scale,controls,open,melody,group,api,lis
   const go=t=>{if(audio.current){audio.current.currentTime=t;clock(t)}}
   useEffect(()=>()=>{job.current++;worker.current?.terminate()},[])
   useEffect(()=>()=>{if(src)URL.revokeObjectURL(src)},[src])
-  useEffect(()=>()=>{if(sheet?.url)URL.revokeObjectURL(sheet.url)},[sheet])
-  useEffect(()=>{if(!open)audio.current?.pause()},[open])
+  useEffect(()=>{if(!open){audio.current?.pause();setView('sheet')}},[open])
   useEffect(()=>{
-    if(open&&view!=='course'&&follow&&current?.chord)controls.current?.(current.chord)
+    if(open&&view==='music'&&follow&&current?.chord)controls.current?.(current.chord)
   },[open,view,follow,current?.chord,controls])
-  useEffect(()=>{
-    if(!open||!scroll||view!=='sheet')return
-    const id=setInterval(()=>{if(paper.current)paper.current.scrollTop+=scroll},80)
-    return ()=>clearInterval(id)
-  },[open,scroll,view])
-  async function upload(file){
-    if(!file)return
-    error('')
-    try{
-      if(file.size>20*1024*1024)throw Error()
-      const kind=/\.pdf$/i.test(file.name)?'pdf':/\.(png|jpe?g|webp)$/i.test(file.name)?'img':'text'
-      if(kind==='text'&&(!/\.(txt|tab|cho|chordpro|pro)$/i.test(file.name)||file.size>150000))throw Error()
-      setSheet({name:file.name,kind,...(kind==='text'?{value:await file.text()}:{url:URL.createObjectURL(file)})})
-      resize(100);roll(0);setView('sheet')
-    }catch{error('请选 PDF、JPG、PNG、WebP（限 20 MB）或 TXT、TAB、ChordPro（限 150 KB）')}
-  }
   async function analyze(file){
     if(!file)return
     if(file.size>60*1024*1024){error('请选择 60 MB 以内的音频');return}
@@ -138,28 +118,24 @@ export default function CampScore({size,scale,controls,open,melody,group,api,lis
     a.href=URL.createObjectURL(new Blob(['篝火 · 每格 0.125 秒，连续相同音为延音参考\n'+rows.join('\n')],{type:'text/plain;charset=utf-8'}))
     a.download=piano?'钢琴旋律.txt':'吉他六线谱.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
-  return <aside className="cf-score" hidden={!open} aria-label="篝火谱架">
+  return <aside className="cf-score" hidden={!open} aria-label="我的曲谱">
     <div className="cf-line">
-      <label>＋ 吉他谱<input type="file" aria-label="上传吉他谱" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.tab,.cho,.pro,.chordpro" onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></label>
+      <button aria-pressed={view==='sheet'} onClick={()=>{audio.current?.pause();setView('sheet')}}>我的曲谱</button>
       <label>♫ 音乐扒谱<input type="file" aria-label="上传音乐" accept="audio/*" onChange={e=>{analyze(e.target.files[0]);e.target.value=''}}/></label>
-      <button aria-pressed={view==='course'} onClick={()=>{audio.current?.pause();setView(view==='course'?'sheet':'course')}}>{view==='course'?'返回谱面':'和弦练习'}</button>
-      {src&&<button onClick={()=>setView(view==='music'?'sheet':'music')}>{view==='music'?'看原谱':'看扒谱'}</button>}
-      {(view!=='sheet'||!sheet||sheet.kind==='text')&&<FontSize size={size} scale={scale}/>}
+      <button aria-pressed={view==='course'} onClick={()=>{audio.current?.pause();setView(view==='course'?'sheet':'course')}}>{view==='course'?'收起练习':'和弦练习'}</button>
+      {src&&<button onClick={()=>setView(view==='music'?'sheet':'music')}>{view==='music'?'收起扒谱':'看扒谱'}</button>}
+      <FontSize size={size} scale={scale}/>
     </div>
     {err&&<p role="alert">{err}</p>}
     {open&&view==='course'&&group&&<CampPractice size={size} scale={scale} group={group} api={api} listener={listener}/>}
-    {src&&<div className="cf-line" style={{display:view==='course'?'none':'flex'}}>
+    {src&&<div className="cf-line" style={{display:view==='music'?'flex':'none'}}>
       <audio key={src} controls ref={audio} src={src} onPlay={tick} onSeeked={tick} onPause={tick} onLoadedMetadata={()=>{audio.current.volume=.55}}/>
       <button onClick={()=>{const v=speed===1 ? .75 : speed===.75 ? .5 : 1;rate(v);audio.current.playbackRate=v}}>{speed}×</button>
     </div>}
-    {msg&&<p role="status">{msg}</p>}
-    <div hidden={view!=='sheet'}>
-      {sheet?<div className="cf-line"><span>{sheet.name}</span>{sheet.kind!=='pdf'&&<button onClick={()=>roll((scroll+1)%4)}>{scroll?'滚谱 '+scroll:'自动滚谱'}</button>}
-      {sheet.kind==='img'&&<button onClick={()=>resize(zoom===200?100:zoom+50)}>{zoom}%</button>}</div>:null}
-      <div className="cf-paper" key={sheet?.name} ref={paper}>
-        {sheet?.kind==='pdf'?<iframe title="吉他谱" src={sheet.url+'#toolbar=1&view=FitH'} style={{width:'100%',height:'32dvh'}}/>:sheet?.kind==='img'?<img alt="吉他谱" src={sheet.url} style={{width:zoom+'%',maxWidth:'none'}}/> :sheet?<ScoreText size={size} choose={choose} value={sheet.value}/>:<ChordLine size={size} choose={choose} chords={['C','G','Am','Em','F','C','Dm','G']}/>} 
-      </div>
-    </div>
+    {view==='music'&&msg&&<p role="status">{msg}</p>}
+    {open&&<div hidden={view!=='sheet'}>
+      <CampBook {...{api,listener,size,setSong}} active={view==='sheet'} clip={slots.length?()=>slots.map(v=>v.chord).filter((v,i,a)=>v&&v!==a[i-1]).join(' '):null}/>
+    </div>}
     {view==='music'&&current&&<>
       <div className="cf-line">
         <button aria-pressed={!piano} onClick={()=>setPiano(false)}>六线谱</button>

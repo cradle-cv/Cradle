@@ -15,6 +15,7 @@ const FONTS = [
 
 export default function CampfireSpace() {
   const api=useRef(null),listener=useRef(null)
+  const [song,setSong]=useState(null)
   const [group,onBank]=useState(null)
   const [size,resizeChords]=useState(32)
   useEffect(()=>{try{const n=Number(localStorage.getItem('cf-chord-size'));if(n>=16&&n<=52)resizeChords(n)}catch{}},[])
@@ -103,14 +104,14 @@ export default function CampfireSpace() {
   })
 
   return <main className="cf-room">
-    <CampScore size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
-    <CampfireGuitar size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CampScore setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
+    <CampfireGuitar song={score&&!notes?song:null} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
       <CampRecorder api={api}/>
       <button aria-pressed={practice} onClick={()=>{train(!practice);setNotes(false);setScore(false);setShowMixer(false)}}>练习</button>
-      <button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>谱架</button>
+      <button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>我的曲谱</button>
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
       <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>火声</button>
       <button aria-expanded={notes} onClick={()=>{train(false);setNotes(!notes)}}>手记 {chordSequence.length||''}</button>
@@ -133,7 +134,7 @@ export default function CampfireSpace() {
       .cf-line label,.cf-score .cf-line button{position:relative;padding:6px 9px;font-size:13px;min-height:30px;cursor:pointer;border-radius:8px;background:#ffffff0c}
       .cf-line label{color:#ffce92;border:1px solid #ffc18538;overflow:hidden}
       .cf-line label:focus-within{outline:1px solid #ffc185}
-      .cf-line input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+      .cf-line input[type=file]{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
       .cf-line span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .cf-score p,.cf-score small{line-height:1.7;font-size:12px;color:#d6c6b3;margin:6px 0}
       .cf-score small{opacity:.8}.cf-score audio{min-width:130px;flex:1;height:30px;margin:8px 0;filter:invert(1);opacity:.85}
@@ -182,6 +183,21 @@ export default function CampfireSpace() {
       .cf-room .cf-chart button[data-hit=true],.cf-pattern span[data-hit=true]{background:#71e3a022;color:#71e3a0}
       .cf-room .cf-chart button[data-hit=false],.cf-pattern span[data-hit=false]{background:#ff827722;color:#ff8277}
       .cf-charthead{flex-wrap:wrap}.cf-pattern span{border-bottom:1px solid transparent}
+      .cb{margin-top:10px;border-top:1px solid #ffd99f24;padding-top:10px}
+      .cb select,.cb input:not([type=file]),.cb textarea{background:#111d20;color:#ffdfb8;border-radius:8px;border:1px solid #ffdcad40;padding:6px;min-width:0;max-width:100%}
+      .cb textarea{width:100%;height:110px;margin-top:9px}.cb input:not([type=file]){flex:1}
+      .cb .cf-line span{white-space:nowrap}.cb .cf-line{margin-bottom:5px}
+      .cb .cf-line button.cb-gold{background:#ffcb8b;color:#2f1d0a}.cb button:disabled{opacity:.45}
+      .cb-row,.cb-run{display:flex;align-items:center;gap:4px;border-top:1px solid #ffdfbc1f;padding:5px}
+      .cb-row button:nth-child(2){flex:1;text-align:left;overflow-wrap:anywhere;font-size:17px}
+      .cb-row button:last-child{font-size:12px;color:#e6b5a5}
+      .cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px}
+      .cb-grid label{display:flex;align-items:center;justify-content:space-between;gap:3px;color:#ffca85}
+      .cb-grid select{width:65px}.cb-run{overflow:auto;align-items:stretch}
+      .cf-room .cb-run button{flex:1;font:var(--note) Georgia,serif;border-radius:9px;padding:3px}
+      .cf-room .cb-run button[aria-pressed=true]{background:#ffc6791c;box-shadow:inset 0 0 0 1px #ffbe8080}
+      .cb-run small{display:block;font:12px/1.6 monospace;white-space:nowrap}
+      .cf-room .cb-run button:is(:first-child,:last-child){flex:0;font-size:20px}
       .cf-bind{margin:auto;width:min(440px,94vw);max-height:90dvh;overflow:auto;background:linear-gradient(140deg,#142022,#211910);color:#ffe8cc;padding:18px;border:1px solid #ffd59155;border-radius:18px;box-shadow:0 16px 60px #0008}
       .cf-bind::backdrop{background:#02070899;backdrop-filter:blur(5px)}
       .cf-bind header,.cf-bind footer,.cf-bind label{display:flex;align-items:center;justify-content:space-between}
