@@ -2,7 +2,7 @@
 // 目标路径：components/CampfireSpace.js
 
 import { useState, useRef, useEffect, useCallback } from 'react'
-import Link from 'next/link'
+import CampScore from './CampScore'
 import ResidencyExitButton from '@/components/ResidencyExitButton'
 import CampfireGuitar from '@/components/CampfireGuitar'
 
@@ -14,7 +14,8 @@ const FONTS = [
 
 export default function CampfireSpace() {
   const [notes,setNotes]=useState(false)
-  const animRef = useRef(null)
+  const controls=useRef(null), melody=useRef(null)
+  const [score,setScore]=useState(false)
   const audioRef = useRef(null)
   const lastChordAtRef = useRef(0)
 
@@ -88,17 +89,19 @@ export default function CampfireSpace() {
       if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNow(); return }
       const focused = document.activeElement
       if (focused && focused.tagName === 'TEXTAREA') return
-      if (e.key === 'Escape') setNotes(false)
+      if (e.key === 'Escape') {if(notes)setNotes(false);else setScore(false)}
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   })
 
   return <main className="cf-room">
-    <CampfireGuitar onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CampScore open={score&&!notes} controls={controls} melody={melody}/>
+    <CampfireGuitar controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
+      <button aria-pressed={score} onClick={()=>{setScore(!score);setNotes(false)}}>谱架</button>
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
       <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>火声</button>
       <button aria-expanded={notes} onClick={()=>setNotes(!notes)}>手记 {chordSequence.length||''}</button>
@@ -116,6 +119,19 @@ export default function CampfireSpace() {
       .cf-room{position:fixed;inset:0;background:#060e11;color:#ffead1;font:14px Georgia,serif;overflow:hidden;isolation:isolate}
       .cf-stage{position:absolute;inset:0}.cf-room button{color:inherit;cursor:pointer;min-height:38px;padding:6px 10px;transition:color .2s}
       .cf-room button:hover,.cf-room button[aria-pressed=true]{color:#ffb464}
+      .cf-score{position:absolute;z-index:2;left:3%;top:max(68px,10%);width:min(46vw,640px);max-height:49dvh;overflow:auto;background:linear-gradient(125deg,#0c191bf5,#241811dd);backdrop-filter:blur(14px);border:1px solid #ffdda544;box-shadow:0 16px 56px #0003;border-radius:17px;padding:12px 16px;scrollbar-width:thin}
+      .cf-score .cf-line{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+      .cf-line label,.cf-score .cf-line button{position:relative;padding:6px 9px;font-size:13px;min-height:30px;cursor:pointer;border-radius:8px;background:#ffffff0c}
+      .cf-line label{color:#ffce92;border:1px solid #ffc18538;overflow:hidden}
+      .cf-line label:focus-within{outline:1px solid #ffc185}
+      .cf-line input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+      .cf-line span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .cf-score p,.cf-score small{line-height:1.7;font-size:12px;color:#d6c6b3;margin:6px 0}
+      .cf-score small{opacity:.8}.cf-score audio{min-width:130px;flex:1;height:30px;margin:8px 0;filter:invert(1);opacity:.85}
+      .cf-paper{max-height:32dvh;overflow:auto;scrollbar-width:thin;margin-top:6px}
+      .cf-score .cf-token{padding:0;min-height:0;color:#ffc375;font:inherit}
+      @media(max-width:800px){.cf-score{width:55%;padding:9px}.cf-tools{font-size:12px}.cf-room .cf-tools button{padding:4px 6px}}
+      @media(max-aspect-ratio:4/5){.cf-score{width:94%;top:62px;max-height:31dvh}.cf-score:not([hidden])~.cf-stage .cf-dial{top:41%;width:min(30vw,15dvh);right:2%}.cf-paper{max-height:16dvh}}
       .cf-frame{position:absolute;left:50%;top:50%;width:min(100vw,194dvh);height:min(100dvh,64vw);transform:translate(-50%,-50%);user-select:none}
       .cf-photo,.cf-hand,.cf-light{position:absolute;inset:0;background:url('/campfire-dusk.webp') center/100% 100% no-repeat;pointer-events:none}
       .cf-photo{mask-image:linear-gradient(transparent,#000 7%,#000 88%,transparent)}
