@@ -92,6 +92,7 @@ function createVoice() {
    组件
    ============================================================ */
 export default function CampfireGuitar({ onChordPlayed, showFingering = false, disabled = false }) {
+  const hand = useRef(null)
   const padRef = useRef(null)
   const canvasRef = useRef(null)
   const voiceRef = useRef(null)
@@ -106,7 +107,7 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
   const [chord, setChord] = useState('G')
   const [ready, setReady] = useState('idle')
   const [pad, setPad] = useState(null)
-  const [wheelHover, setWheelHover] = useState(false)
+  const [horizontal,setHorizontal]=useState(false)
 
   const group = CHORD_GROUPS[groupIdx]
   useEffect(() => { chordRef.current = chord }, [chord])
@@ -140,6 +141,11 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
     const c = CHORD_LIB[chordRef.current]; if (!c) return
     const note = c.notes[s]
     strings.current[s] = { t0: performance.now() / 1000 + delay, amp: note ? 0.6 + vel * 0.8 : 0.25 }
+    if(hand.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const node=hand.current
+      node.getAnimations().forEach(a=>a.cancel())
+      node.animate([{transform:getComputedStyle(node).transform},{transform:'rotate('+((s-2.5)*vel*2.4)+'deg)'},{transform:'rotate(0deg)'}],{duration:270,delay:delay*1000,easing:'ease-out'})
+    }
     if (v) { const when = Tone.now() + delay; if (note) v.play(note, vel, when); else v.mute(OPEN[s], vel, when) }
     if (note) noteHit(s, vel)
   }, [noteHit])
@@ -161,8 +167,8 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
       const r = el.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2)
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      const top = r.height * 0.16, bot = r.height * 0.84, gap = (bot - top) / 5
-      geo.current = { w: r.width, h: r.height, ys: Array.from({ length: 6 }, (_, s) => bot - s * gap), gap }
+      const top = r.height * 0.32, bot = r.height * 0.68, gap = (bot - top) / 5
+      geo.current = { w: r.width, h: r.height, ys: Array.from({ length: 6 }, (_, s) => top + s * gap), gap }
     }
     resize()
     const ro = new ResizeObserver(resize); ro.observe(el)
@@ -173,18 +179,13 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
       const dt = clamp((now - last) / 1000, 0, 0.05); last = now
       const { w, h, ys } = geo.current, t = now / 1000
       ctx.clearRect(0, 0, w, h)
-      const hole = ctx.createRadialGradient(w * 0.68, h / 2, 0, w * 0.68, h / 2, h * 0.55)
-      hole.addColorStop(0, 'rgba(10,5,2,.85)'); hole.addColorStop(0.75, 'rgba(10,5,2,.55)'); hole.addColorStop(1, 'rgba(10,5,2,0)')
-      ctx.fillStyle = hole; ctx.beginPath(); ctx.arc(w * 0.68, h / 2, h * 0.55, 0, TAU); ctx.fill()
-      ctx.strokeStyle = 'rgba(212,165,116,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(w * 0.68, h / 2, h * 0.42, 0, TAU); ctx.stroke()
-      ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(w * 0.68, h / 2, h * 0.48, 0, TAU); ctx.stroke(); ctx.setLineDash([])
-      ctx.fillStyle = 'rgba(212,165,116,.22)'; ctx.fillRect(w * 0.06, ys[5] - 10, 3, ys[0] - ys[5] + 20)
       const c = CHORD_LIB[chordRef.current]
       for (let s = 0; s < 6; s++) {
         const st = strings.current[s], age = t - st.t0
         const a = age >= 0 ? st.amp * Math.exp(-age * 2.4) * 8 : 0
-        const y = ys[s], x0 = w * 0.06, x1 = w - 8, wound = s < 3
+        const y = ys[s], x0 = w * .34, x1 = w * .97, wound = s < 3
         const muted = c && !c.notes[s]
+        if(a < .18) continue
         ctx.lineCap = 'round'
         if (a > 0.3) { ctx.shadowColor = 'rgba(255,170,80,.75)'; ctx.shadowBlur = 6 + a * 2 } else ctx.shadowBlur = 0
         ctx.strokeStyle = muted ? 'rgba(200,160,110,.35)' : wound ? `rgba(214,168,108,${0.75 + Math.min(0.25, a / 8)})` : `rgba(246,226,186,${0.8 + Math.min(0.2, a / 8)})`
@@ -197,9 +198,7 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
         }
         ctx.stroke(); ctx.shadowBlur = 0
         if (wound && a < 0.3) { ctx.strokeStyle = 'rgba(90,60,30,.35)'; ctx.lineWidth = 0.6; ctx.setLineDash([1, 2]); ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.setLineDash([]) }
-        ctx.font = '10px Georgia, serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'
-        ctx.fillStyle = muted ? 'rgba(255,200,150,.3)' : 'rgba(255,210,160,.55)'
-        ctx.fillText(muted ? '×' : (c ? c.notes[s].replace(/\d/, '') : ''), x0 - 6, y)
+
       }
       for (const p of sparks.current) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 20 * dt; p.life -= dt * 0.9; ctx.fillStyle = `rgba(255,${150 + p.life * 80 | 0},70,${Math.max(0, p.life)})`; ctx.fillRect(p.x, p.y, 1.8, 1.8) }
       sparks.current = sparks.current.filter(p => p.life > 0)
@@ -209,7 +208,7 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
   }, [])
 
   /* ---------- 琴弦区：手指划过 ---------- */
-  const localY = e => { const r = padRef.current.getBoundingClientRect(); return e.clientY - r.top }
+  const localY = e => { const r = padRef.current.getBoundingClientRect(); return e.clientY - r.top + (e.clientX - r.left - r.width / 2) * .1 }
   const crossStrings = useCallback((y0, y1, dtMs) => {
     const { ys, gap } = geo.current
     const dy = y1 - y0; if (!dy) return
@@ -218,26 +217,26 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
     const hit = []
     for (let s = 0; s < 6; s++) { const y = ys[s]; if ((y - y0) * (y - y1) < 0 || y === y1) hit.push({ s, f: (y - y0) / dy }) }
     hit.sort((a, b) => a.f - b.f)
-    hit.forEach(h => pluck(h.s, vel * (0.92 + Math.random() * 0.1), (h.f * dtMs) / 1000 * 0.5))
+    hit.forEach(h => pluck(h.s, vel * (0.92 + Math.random() * 0.1), (h.f * Math.min(dtMs,60)) / 1000 * 0.5))
   }, [pluck])
 
   const onPadDown = useCallback(async e => {
     if (disabled) return
     e.preventDefault()
     padRef.current.setPointerCapture(e.pointerId)
-    const y = localY(e)
+    const y = horizontal ? (e.clientX-padRef.current.getBoundingClientRect().left)/geo.current.w*geo.current.h : localY(e)
     pointers.current.set(e.pointerId, { y, t: performance.now() })
     await ensureAudio()
     const { ys, gap } = geo.current
     let best = -1, bd = 1e9; ys.forEach((sy, s) => { const d = Math.abs(sy - y); if (d < bd) { bd = d; best = s } })
-    if (bd < gap * 0.28) pluck(best, 0.62)
-  }, [disabled, ensureAudio, pluck])
+    if (bd < gap * 0.5) pluck(best, 0.62)
+  }, [horizontal,disabled, ensureAudio, pluck])
   const onPadMove = useCallback(e => {
     const p = pointers.current.get(e.pointerId); if (!p) return
-    const y = localY(e), now = performance.now()
+    const y = horizontal ? (e.clientX-padRef.current.getBoundingClientRect().left)/geo.current.w*geo.current.h : localY(e), now = performance.now()
     crossStrings(p.y, y, now - p.t)
     p.y = y; p.t = now
-  }, [crossStrings])
+  }, [horizontal,crossStrings])
   const onPadUp = useCallback(e => { pointers.current.delete(e.pointerId) }, [])
 
   /* ---------- 和弦轮 ---------- */
@@ -260,6 +259,7 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
     const PLUCK_KEYS = ['z', 'x', 'c', 'v', 'b', 'n']
     const h = e => {
       const a = document.activeElement
+      if(e.key===' '&&a?.tagName==='BUTTON'&&a.matches(':focus-visible'))return
       if (disabled || (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
@@ -311,15 +311,20 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
   const cur = CHORD_LIB[chord]
 
   return (
-    <div className="w-full h-full flex items-stretch gap-4 select-none" style={{ padding: '6px 20px 10px' }}>
-      <div className="flex flex-col items-center justify-center" style={{ flex: '0 0 auto', width: 'min(38%, 220px)' }}>
+    <div className="cf-stage">
+      <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><div className="cf-light"/></div>
+            <div className="cf-pad" ref={padRef} style={{cursor:horizontal?'ew-resize':'ns-resize'}}
+        onPointerDown={onPadDown} onPointerMove={onPadMove} onPointerUp={onPadUp} onPointerCancel={onPadUp}
+        aria-label="琴弦区：上下划过琴弦弹奏，慢划拨弦，快划扫弦，轻点单根弦">
+        <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+      </div>
+</div><div className="cf-dial">
         <svg ref={wheelRef} viewBox="0 0 200 200" style={{ width: '100%', aspectRatio: '1', touchAction: 'none', cursor: 'grab' }}
           onPointerDown={onWheelDown} onPointerMove={onWheelMove} onPointerUp={onWheelUp} onPointerCancel={onWheelUp}
-          onMouseEnter={() => setWheelHover(true)} onMouseLeave={() => setWheelHover(false)}
           role="radiogroup" aria-label={`和弦轮，${group.label}`}>
           <defs>
             <radialGradient id="cgWheel" cx="0.5" cy="0.5" r="0.5">
-              <stop offset="0%" stopColor="rgba(40,20,8,0.2)" /><stop offset="100%" stopColor="rgba(40,20,8,0.65)" />
+              <stop offset="0%" stopColor="rgba(40,20,8,0.2)" /><stop offset="100%" stopColor="rgba(7,16,18,0.68)" />
             </radialGradient>
           </defs>
           <circle cx="100" cy="100" r="96" fill="url(#cgWheel)" stroke="rgba(255,170,90,0.12)" />
@@ -330,32 +335,29 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
               <g key={name + i} role="radio" aria-checked={on} aria-label={name}>
                 <path d={seg(i, 44, 92)} fill={on ? 'rgba(255,160,80,0.26)' : 'rgba(255,190,130,0.04)'} stroke={on ? 'rgba(255,200,140,0.75)' : 'rgba(255,170,100,0.14)'} strokeWidth={on ? 1.4 : 1} style={{ transition: 'all .18s' }} />
                 <text x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 3 ? 11 : 14}
-                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,200,150,0.5)'} style={{ transition: 'fill .18s' }}>{name}</text>
-                <text x={100 + 86 * Math.cos(am)} y={100 + 86 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="monospace" fontSize="6.5" fill="rgba(255,200,150,0.25)">{i + 1}</text>
+                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}</text>
+                <text x={100 + 86 * Math.cos(am)} y={100 + 86 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="monospace" fontSize="6.5" fill="rgba(255,225,182,0.72)">{i + 1}</text>
               </g>
             )
           })}
-          <circle cx="100" cy="100" r="40" fill="rgba(14,7,2,0.8)" stroke="rgba(255,170,90,0.2)" />
+          <circle cx="100" cy="100" r="40" fill="rgba(7,15,19,0.5)" stroke="rgba(255,170,90,0.2)" />
           <text x="100" y={showFingering ? 94 : 100} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
-          {showFingering && cur && <text x="100" y="114" textAnchor="middle" fontFamily="monospace" fontSize="8.5" letterSpacing="1" fill="rgba(255,200,150,0.5)">{cur.shape}</text>}
+          {showFingering && cur && <text x="100" y="114" textAnchor="middle" fontFamily="monospace" fontSize="8.5" letterSpacing="1" fill="rgba(255,241,217,0.91)">{cur.shape}</text>}
         </svg>
-        <div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,200,150,0.45)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
-          <button type="button" onClick={() => changeGroup(-1)} aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,200,150,0.45)' }}>‹</button>
+        <div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,231,199,0.92)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
+          <button type="button" onClick={() => changeGroup(-1)} aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
           <span style={{ minWidth: 44, textAlign: 'center', color: 'rgba(255,220,170,0.75)' }}>{group.label}</span>
-          <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,200,150,0.45)' }}>›</button>
+          <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
         </div>
       </div>
 
-      <div className="relative flex-1 min-w-0" ref={padRef}
-        style={{ touchAction: 'none', cursor: 'ns-resize', borderRadius: 12, background: 'linear-gradient(180deg, rgba(60,32,14,0.35), rgba(30,16,6,0.55))', border: '1px solid rgba(255,150,50,0.08)', overflow: 'hidden' }}
-        onPointerDown={onPadDown} onPointerMove={onPadMove} onPointerUp={onPadUp} onPointerCancel={onPadUp}
-        aria-label="琴弦区：上下划过琴弦弹奏，慢划拨弦，快划扫弦，轻点单根弦">
-        <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
-        <div style={{ position: 'absolute', right: 10, top: 6, fontSize: '9px', letterSpacing: '2px', color: 'rgba(255,200,150,0.28)', pointerEvents: 'none' }}>
-          {ready === 'idle' ? '点一下琴弦开始' : ready === 'loading' ? '吉他调弦中…' : ''}{pad ? '  ·  手柄已连接' : ''}
-        </div>
-        {wheelHover && <div style={{ position: 'absolute', left: 10, bottom: 6, fontSize: '9px', letterSpacing: '2px', color: 'rgba(255,200,150,0.3)', pointerEvents: 'none' }}>在轮上按住拖向一个和弦</div>}
+      <div className="cf-playing">
+        <button onClick={()=>setHorizontal(v=>!v)} title="切换滑动方向">{horizontal?'↔ 左右滑动':'↕ 上下滑动'}</button>
+        <span>轻拨琴弦</span>
+        <button onClick={()=>strum('down')} aria-label="向下扫弦">↓ 扫弦</button>
+        <button onClick={()=>strum('up')} aria-label="向上扫弦">↑ 扫弦</button>
       </div>
+      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'1 至 6 选和弦　·　空格扫弦　·　Z X C V B N 单弦　·　J / L 换组'}</div>
     </div>
   )
 }
