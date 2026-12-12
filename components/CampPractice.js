@@ -1,0 +1,178 @@
+'use client'
+import {useEffect,useRef,useState} from 'react'
+
+const grip={C:'W',G:'S',Am:'D',F:'A',Dm:'AS',Em:'SD',Cm:'WA',Bm:'WD',Cmaj7:'⇧W',Fmaj7:'⇧A',G7:'⇧S',Am7:'⇧D',Dm7:'⇧AS',Em7:'⇧SD',Cm7:'⇧WA',Bm7:'⇧WD'}
+const signs={'6':'↓','7':'↑','X':'止','.':'休'}
+const category=['左手','右手','合练']
+const lessons=[]
+function lesson(hand,title,tip,bpm,chords,pattern='',sub=1,beats=4){
+  const steps=[]
+  for(const chord of chords.split(' ')){
+    for(const action of (pattern||'L'))steps.push({chord,action})
+  }
+  lessons.push({hand,title,tip,bpm,steps,sub,beats})
+}
+lesson(0,'四个方向','先松开上一个键，再按下一个。只换和弦，右手休息。',54,'C F G Am C G F C')
+lesson(0,'两指落位','两键按下要有重叠。松开后和弦会保留，别一直攥着。',48,'Dm Em Bm Cm Dm Em Bm Cm')
+lesson(0,'共同指','从 A 到 AS，再回到 A。回到单键时两指松开，重新按 A。',52,'F Dm F Cm G Em G Dm')
+lesson(0,'顺阶听感','先听示范。记住从明亮到柔和，再回到 C 的感觉。',58,'C Dm Em F G Am G C')
+lesson(0,'松开 Shift','⇧ 表示按住 Shift。先按方向键，再按 Shift。下一拍松开 Shift 并换方向。',52,'C Cmaj7 F Fmaj7 Am Am7 G G7')
+lesson(0,'爵士的回家路','持续按住 Shift，练习二级、五级、一级。切换斜向时先松开方向键。',46,'Dm7 G7 Cmaj7 Am7 Dm7 G7 Cmaj7 Fmaj7')
+lesson(1,'拇指与高音','固定 Em。0 弹低音，3、4、5 依次弹三、二、一弦。先不看小键盘。',56,'Em Em','0345')
+lesson(1,'逐弦往返','从低到高再折返，尽量使每个音的间隔一致。',52,'Em Em','0123454321',2,5)
+lesson(1,'四拍下扫','每拍按一次 6 或空格。听清第一拍的高音提示。',66,'Em Em','6666')
+lesson(1,'八分上下扫','正拍下扫 6，反拍上扫 7。边弹边念一、和、二、和。',54,'Em Em','67676767',2)
+lesson(1,'空过第三拍','下、空、下、上、空、上、下、上。空拍时让余音继续响。',50,'Em Em','6.67.767',2)
+lesson(1,'切断余音','右手下扫，左手按 X 截断。和自然延音对比听。',60,'Em Em','6X6X6X6X',2)
+lesson(1,'分解和弦','0、3、4、3、5、3、4、3。低音稳住，高音往返。',56,'Em Em','03435343',2)
+lesson(1,'三拍摇摆','每小节第一拍拨低音，第二、三拍轻扫。数一二三。',64,'Em Em Em Em','067',1,3)
+lesson(2,'一拍一换','每次先换和弦，再下扫。右手落下的瞬间才判断和弦。',46,'C G Am F C G F C','6')
+lesson(2,'低音带扫弦','0 会随和弦选择最低有效音。听低音如何连接四个和弦。',60,'C Am F G','0667')
+lesson(2,'三拍小夜曲','第一个音落在低音弦，接着从三弦拨到一弦再回来。',52,'C Am Dm G','034543',2,3)
+lesson(2,'民谣分解','左手提前想好下一小节，最后一个音弹完再换和弦。',54,'C G Am F','03435343',2)
+lesson(2,'篝火切分','第三拍手继续摆动但不触弦。下一次上扫不要迟。',58,'C G Am F','6.67.767',2)
+lesson(2,'七和弦夜曲','按住 Shift，低音接轻扫。最后落在 Cmaj7，听它自然消散。',52,'Dm7 G7 Cmaj7 Am7 Dm7 G7 Cmaj7','0367')
+function label(s){
+  if(s.action==='L')return grip[s.chord]
+  return signs[s.action]||s.action
+}
+function hint(s){
+  return s.action==='L'?s.chord+' · '+grip[s.chord]:s.action==='.'?'留空':s.action==='X'?'X 止音':s.chord+' · '+s.action+' '+(signs[s.action]||'拨')
+}
+function match(hand,s,action,chord){
+  if(hand===0)return action==='L'&&s.chord===chord
+  return s.action===action&&(hand===1||chord===s.chord)
+}
+function judge(run,action,chord,now){
+  const {lesson:l,start,period,marks}=run
+  if((action==='L')!==(l.hand===0))return
+  const pos=(now-start)/period
+  const i=Math.round(pos),s=l.steps[i]
+  if(!s||pos<-.45)return
+  const delta=Math.round((pos-i)*period)
+  const good=match(l.hand,s,action,chord)
+  const inTime=Math.abs(delta)<=Math.min(185,period*.42)
+  // 斜向和弦会先产生一次短暂的单键，取本拍最后选中的和弦。
+  if(marks[i]&&l.hand!==0){run.extra++;return '多弹了一次'}
+  const reason=s.action==='.'?'休止拍多弹了':!good?(l.hand!==1&&s.chord!==chord?'和弦应为 '+s.chord+'，弹了 '+chord:'应按 '+s.action+'，按了 '+action):!inTime?(delta<0?'抢拍':'拖拍'):'准'
+  marks[i]={ok:good&&inTime,reason,delta,good}
+  return reason+(good?' · '+(delta>0?'+':'')+delta+' ms':'')
+}
+
+export default function CampPractice({api,listener}){
+  const [id,pick]=useState(0),l=lessons[id]
+  const [bpm,tempo]=useState(l.bpm),[phase,mode]=useState('idle')
+  const [index,move]=useState(0),[feedback,tell]=useState(''),[result,report]=useState(null)
+  const session=useRef(null),timer=useRef(0)
+  const running=phase==='test'||phase==='demo'
+  function stop(){
+    clearInterval(timer.current)
+    if(session.current?.demo)api.current?.reset()
+    listener.current=null
+    session.current=null
+    mode('idle');move(0);report(null);tell('')
+  }
+  useEffect(()=>{
+    const blur=()=>{if(session.current){stop();tell('练习已停止，请重新开始')}}
+    window.addEventListener('blur',blur)
+    return ()=>{window.removeEventListener('blur',blur);clearInterval(timer.current);if(session.current?.demo)api.current?.reset();session.current=null;listener.current=null}
+  },[listener])
+  function choose(i){stop();pick(i);tempo(lessons[i].bpm)}
+  async function start(demo){
+    stop()
+    const run={demo,lesson:l,marks:[],extra:0}
+    session.current=run
+    mode(demo?'demo':'test')
+    const ok=await api.current.prepare(l.hand===1?'Em':'C')
+    if(session.current!==run)return
+    if(!ok){stop();tell('请开启浏览器声音后重试');return}
+    const beat=60000/bpm,period=beat/l.sub,lead=l.beats*l.sub
+    const start=performance.now()+lead*period+70
+    Object.assign(run,{start,period})
+    move(-lead)
+    if(!demo)listener.current=(action,chord)=>{
+      const feedback=judge(run,action,chord,performance.now())
+      if(feedback)tell(feedback)
+    }
+    let last=-lead-1
+    timer.current=setInterval(()=>{
+      const i=Math.floor((performance.now()-start)/period)
+      if(i<=last)return
+      last=i
+      if(i>=l.steps.length){
+        clearInterval(timer.current)
+        listener.current=null;session.current=null
+        mode('idle');move(0)
+        if(demo){api.current.reset();tell('示范结束，试试跟拍。');return}
+        let count=0,hits=0
+        const errors=[]
+        l.steps.forEach((s,j)=>{
+          const mark=run.marks[j]
+          if(s.action!=='.'){count++;if(mark?.ok)hits++}
+          if(!mark?.ok&&(mark||s.action!=='.'))errors.push([j,mark?.reason||'漏拍'])
+        })
+        const extra=run.extra+errors.filter(([i])=>l.steps[i].action==='.').length
+        report({hits,count,extra,errors,marks:run.marks})
+        tell('');return
+      }
+      move(i)
+      if(i%l.sub===0)api.current.click(i%(l.sub*l.beats)===0)
+      if(i>=0&&demo)api.current.play(l.steps[i])
+    },10)
+  }
+  const i=Math.max(0,index),s=l.steps[i],span=l.beats*l.sub
+  const from=Math.floor(i/span)*span
+  const next=l.steps.slice(i+1).find(x=>x.chord!==s.chord)
+  const slice=l.steps.slice(from,from+span)
+  const countIn=index<0
+  const bar=j=>Math.floor(j/span)+1
+  const beatName=j=>1+Math.floor((j%span)/l.sub)+(j%l.sub?' &':'')
+  return <aside className="cf-score cf-school" aria-label="篝火练习室">
+    <header>{category.map((name,h)=><button key={name} aria-pressed={h===l.hand} onClick={()=>choose(lessons.findIndex(v=>v.hand===h))}>{name}</button>)}
+      <select aria-label="选择练习" value={id} onChange={e=>choose(+e.target.value)}>
+        {lessons.map((v,j)=>v.hand===l.hand&&<option key={j} value={j}>{String(j+1).padStart(2,'0')}　{v.title}</option>)}
+      </select>
+    </header>
+    <p>{l.tip}</p>
+    <div className="cf-cue">
+      <strong>{countIn?'预备 '+Math.ceil(-index/l.sub):hint(s)}</strong>
+      <span>{l.hand===2?'左手 '+grip[s.chord]+'　':''}{next?'接 '+next.chord+' '+grip[next.chord]:''}</span>
+      <span>{bar(i)} / {bar(l.steps.length-1)} 小节</span>
+    </div>
+    <div className="cf-pulse">{slice.map((v,k)=>{
+      const j=from+k,mark=session.current?.marks[j]||result?.marks[j]
+      return <div key={j} className={j===index&&running?'now':mark?.ok?'hit':mark||((running&&phase==='test'&&index>j||result)&&v.action!=='.')?'miss':''}>
+        <small>{beatName(j)}</small><b>{label(v)}</b><small>{v.action==='.'?'空':l.hand===0?v.chord:v.action}</small>
+      </div>
+    })}</div>
+    <div className="cf-actions">
+      <label><input type="range" aria-label="练习速度" disabled={running} min="36" max="120" value={bpm} onChange={e=>tempo(+e.target.value)}/>{bpm} BPM</label>
+      {running?<button onClick={stop}>停止{phase==='demo'?'示范':'练习'}</button>:<>
+        <button onClick={()=>start(true)}>听示范</button>
+        <button className="cf-start" onClick={()=>start(false)}>{result?'再练一次':'开始跟拍'}</button>
+      </>}
+    </div>
+    {result?<div role="status"><p>命中 {result.hits} / {result.count}　多弹 {result.extra} 次　{result.hits===result.count&&!result.extra?'全中，试着加快 4 BPM。':'先慢 6 BPM，把不稳的拍子练顺。'}</p>
+      {result.errors.length>0&&<details><summary>查看 {result.errors.length} 处偏差</summary>{result.errors.map(([j,msg])=><p key={j}>第 {bar(j)} 小节 · {beatName(j)} 拍　{hint(l.steps[j])}　{msg}</p>)}</details>}
+      {id<lessons.length-1&&<button onClick={()=>choose(id+1)}>下一课 · {lessons[id+1].title} ›</button>}
+    </div>:<p>{phase==='demo'?'示范中 · 跟着高亮读拍子':feedback||'键盘练习 · 自动回到 Q 八向组 · 先数一小节，亮拍再弹'}</p>}
+    <style>{`
+      .cf-school header,.cf-cue,.cf-actions,.cf-actions label{display:flex;align-items:center;gap:6px}
+      .cf-school header button,.cf-school .cf-actions button{min-height:30px;padding:5px 8px;border-radius:8px;white-space:nowrap;font-size:13px}
+      .cf-school header button[aria-pressed=true]{background:#ffc7781a}
+      .cf-school select{margin-left:auto;color:#f8dfbe;background:#172122;padding:6px;min-width:0;border:1px solid #ffe1ab42;border-radius:7px;font-size:13px}
+      .cf-cue{justify-content:space-between;color:#dec9ad;font-size:12px;margin:9px 0}
+      .cf-cue strong{font:22px Georgia,serif;color:#ffca83}
+      .cf-pulse{display:flex;gap:3px}
+      .cf-pulse>div{flex:1;text-align:center;background:#fff1;border-radius:6px;min-width:0;padding:3px 0}
+      .cf-pulse b{display:block;font:17px Georgia,serif}
+      .cf-pulse small{color:inherit;font:11px Georgia,serif}
+      .cf-pulse .hit{color:#b1e6bf}.cf-pulse .miss{color:#ffa184}
+      .cf-pulse .now,.cf-school .cf-actions button.cf-start{background:#ffca88;color:#312112}
+      .cf-actions{margin-top:10px;flex-wrap:wrap}.cf-actions label{margin-right:auto;font-size:12px}
+      .cf-actions input{width:min(9vw,108px);accent-color:#ffc585}
+      .cf-school summary{cursor:pointer;color:#ffc686}
+      @media(max-width:800px){.cf-school header button{padding:4px}.cf-cue strong{font-size:17px}.cf-pulse b{font-size:14px}}
+    `}</style>
+  </aside>
+}

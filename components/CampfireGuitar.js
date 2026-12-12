@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { direction, labels, voicing, bankKeys, stringIndex } from './campKeys'
+import CampPractice from './CampPractice'
 import * as Tone from 'tone'
 
 const GUITAR_BASE_URL = 'https://nbrosowsky.github.io/tonejs-instruments/samples/guitar-acoustic/'
@@ -185,7 +186,8 @@ function LiveFire(){
     `}</style></>
 }
 
-export default function CampfireGuitar({ onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+export default function CampfireGuitar({ practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+  const listener=useRef(null), api=useRef(null)
   const hand = useRef(null)
   const padRef = useRef(null)
   const canvasRef = useRef(null)
@@ -205,6 +207,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
       if(!shape)return
       CHORD_LIB[name]=shape
     }
+    listener.current?.('L',name)
     chordRef.current=name
     renderChord(name)
   },[])
@@ -244,13 +247,13 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
   const noteHit = useCallback((s, vel) => {
     const now = performance.now(), st = strokeRef.current
     st.hits = st.hits.filter(h => now - h < 320); st.hits.push(now)
-    if (onChordPlayed) onChordPlayed(chordRef.current)
+    if (!practice&&onChordPlayed) onChordPlayed(chordRef.current)
     if (st.hits.length >= 4 && vel > 0.7) {
       const g = geo.current
       for (let k = 0; k < 5; k++) sparks.current.push({ x: g.w * (0.3 + Math.random() * 0.5), y: g.ys[s] ?? g.h / 2, vx: (Math.random() - 0.5) * 30, vy: -40 - Math.random() * 60, life: 1 })
       if (sparks.current.length > 80) sparks.current.splice(0, sparks.current.length - 80)
     }
-  }, [onChordPlayed])
+  }, [practice,onChordPlayed])
 
   // 拨响第 s 根弦（0 = 最低的 E 弦）
   const pluck = useCallback((s, vel = 0.6, delay = 0) => {
@@ -270,10 +273,67 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
 
   // 键盘或手柄的一次扫弦
   const strum = useCallback(async (dir = 'down', vel = 0.78) => {
-    await ensureAudio()
-    const order = dir === 'down' ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0]
-    order.forEach((s, i) => pluck(s, clamp(vel * (0.9 + Math.random() * 0.12), 0.2, 1), i * (0.012 + (1 - vel) * 0.02)))
+    listener.current?.(dir==='up'?'7':'6',chordRef.current)
+    const shape=CHORD_LIB[chordRef.current]
+    // 上扫只轻触高音区，下扫从最低有效音开始。
+    const order=(dir==='down'?[0,1,2,3,4,5]:[5,4,3,2]).filter(s=>shape.notes[s])
+    const strength=dir==='up'?vel*.72:vel
+    if(!voiceRef.current||Tone.getContext().state!=='running')await ensureAudio()
+    order.forEach((s,i)=>pluck(s,clamp(strength*(1-i*.045),.2,1),i*(dir==='up'?.012:.016)))
   }, [ensureAudio, pluck])
+
+  const silence=useCallback(()=>{
+    listener.current?.('X',chordRef.current)
+    const v=voiceRef.current
+    if(v){
+      v.stopped=true
+      v.active.forEach(src=>src.stop(Tone.immediate()+.02))
+      if(v.sampler?.loaded)v.sampler.releaseAll()
+      v.gate.gain.rampTo(0,.014,Tone.immediate())
+    }
+    strings.current.forEach(s=>s.amp=0)
+  },[])
+  const single=useCallback(i=>{
+    const notes=CHORD_LIB[chordRef.current].notes
+    const s=stringIndex(i,notes,melody.current?.s)
+    listener.current?.(String(i),chordRef.current)
+    if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74)
+    else ensureAudio().then(()=>pluck(s,.74))
+  },[pluck,melody])
+  useEffect(()=>{
+    api.current={
+      async prepare(name){
+        keys.current.held.clear()
+        keys.current.shifts.clear()
+        selectBank(0,false)
+        setChord(name)
+        return !!(await ensureAudio())
+      },
+      click(accent){
+        const ctx=Tone.getContext().rawContext
+        const tone=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime
+        tone.frequency.value=accent?1250:820
+        gain.gain.setValueAtTime(accent ? .14 : .075,t)
+        gain.gain.exponentialRampToValueAtTime(.0001,t+.047)
+        tone.connect(gain);gain.connect(ctx.destination);tone.start(t);tone.stop(t+.05)
+      },
+      play({chord,action}){
+        if(action==='.')return
+        const extended=extensions.live.includes(chord)
+        if(keys.current.shift!==extended)selectBank(0,extended)
+        setChord(chord)
+        if(action==='X')silence()
+        else if(action==='7')strum('up')
+        else if(action==='6'||action==='L')strum('down')
+        else single(+action)
+      },
+      reset(){
+        keys.current.shifts.clear()
+        keys.current.held.clear()
+        selectBank(0,false)
+      }
+    }
+  },[ensureAudio,selectBank,setChord,single,strum,silence])
 
   const changeGroup = useCallback(d => {
     const {index,shift}=keys.current
@@ -401,12 +461,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
       if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-7])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
-      if(k==='KeyX'){
-        const v=voiceRef.current
-        if(v){v.stopped=true;v.active.forEach(src=>src.stop(Tone.immediate()+.02));if(v.sampler?.loaded)v.sampler.releaseAll();v.gate.gain.rampTo(0,.014,Tone.immediate())}
-        strings.current.forEach(s=>s.amp=0)
-        return
-      }
+      if(k==='KeyX')return silence()
       if(k==='Space'||/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bankKeys[k]){
         const index=CHORD_GROUPS.findIndex(g=>g.id===bankKeys[k])
@@ -417,7 +472,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
       if(/^Key[IJKL]$/.test(k))return changeGroup('IJ'.includes(k[3])?-1:1)
       if(/^[ND]/.test(k)){
         const i=Number(k.slice(-1))
-        ensureAudio().then(()=>pluck(stringIndex(i,CHORD_LIB[chordRef.current].notes,melody.current?.s),.74))
+        single(i)
         return
       }
       held.add(k)
@@ -428,7 +483,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
     window.addEventListener('keyup',up)
     window.addEventListener('blur',reset)
     return ()=>{window.removeEventListener('keydown',h);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset)}
-  },[disabled,selectBank,strum,changeGroup,ensureAudio,pluck,setChord])
+  },[disabled,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
 
   /* ---------- 手柄：左摇杆推和弦，右摇杆当拨弦板，L1 / R1 换组 ---------- */
   useEffect(() => {
@@ -469,6 +524,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
 
   return (
     <div className="cf-stage">
+      {practice&&<CampPractice api={api} listener={listener}/>}
       <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><LiveFire/><div className="cf-light"/></div>
             <div className="cf-pad" ref={padRef} style={{cursor:horizontal?'ew-resize':'ns-resize'}}
         onPointerDown={onPadDown} onPointerMove={onPadMove} onPointerUp={onPadUp} onPointerCancel={onPadUp}

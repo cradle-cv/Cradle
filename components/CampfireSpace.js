@@ -13,6 +13,7 @@ const FONTS = [
 ]
 
 export default function CampfireSpace() {
+  const [practice,train]=useState(false)
   const [notes,setNotes]=useState(false)
   const controls=useRef(null), melody=useRef(null)
   const [score,setScore]=useState(false)
@@ -89,7 +90,7 @@ export default function CampfireSpace() {
       if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNow(); return }
       const focused = document.activeElement
       if (focused && focused.tagName === 'TEXTAREA') return
-      if (e.key === 'Escape') {if(notes)setNotes(false);else setScore(false)}
+      if (e.key === 'Escape') {if(notes)setNotes(false);else {setScore(false);train(false)}}
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -97,14 +98,15 @@ export default function CampfireSpace() {
 
   return <main className="cf-room">
     <CampScore open={score&&!notes} controls={controls} melody={melody}/>
-    <CampfireGuitar controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CampfireGuitar practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
-      <button aria-pressed={score} onClick={()=>{setScore(!score);setNotes(false)}}>谱架</button>
+      <button aria-pressed={practice} onClick={()=>{train(!practice);setNotes(false);setScore(false);setShowMixer(false)}}>练习</button>
+      <button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>谱架</button>
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
       <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>火声</button>
-      <button aria-expanded={notes} onClick={()=>setNotes(!notes)}>手记 {chordSequence.length||''}</button>
+      <button aria-expanded={notes} onClick={()=>{train(false);setNotes(!notes)}}>手记 {chordSequence.length||''}</button>
     </div>
     {showMixer&&<label className="cf-vol">火声 <input aria-label="篝火音量" type="range" value={Math.round(vol*100)} onChange={e=>setVol(Number(e.target.value)/100)}/></label>}
     {notes&&<aside className="cf-notes">
@@ -131,7 +133,7 @@ export default function CampfireSpace() {
       .cf-paper{max-height:32dvh;overflow:auto;scrollbar-width:thin;margin-top:6px}
       .cf-score .cf-token{padding:0;min-height:0;color:#ffc375;font:inherit}
       @media(max-width:800px){.cf-score{width:55%;padding:9px}.cf-tools{font-size:12px}.cf-room .cf-tools button{padding:4px 6px}}
-      @media(max-aspect-ratio:4/5){.cf-score{width:94%;top:62px;max-height:31dvh}.cf-score:not([hidden])~.cf-stage .cf-dial{top:41%;width:min(30vw,15dvh);right:2%}.cf-paper{max-height:16dvh}}
+      @media(max-aspect-ratio:4/5){.cf-score{width:94%;top:62px;max-height:31dvh}.cf-stage:has(.cf-school) .cf-dial,.cf-score:not([hidden])~.cf-stage .cf-dial{top:41%;width:min(30vw,15dvh);right:2%}.cf-paper{max-height:16dvh}}
       .cf-frame{position:absolute;left:50%;top:50%;width:min(100vw,194dvh);height:min(100dvh,64vw);transform:translate(-50%,-50%);user-select:none}
       .cf-photo,.cf-hand,.cf-light{position:absolute;inset:0;background:url('/campfire-dusk.webp') center/100% 100% no-repeat;pointer-events:none}
       .cf-photo{mask-image:linear-gradient(transparent,#000 7%,#000 88%,transparent)}
@@ -149,6 +151,7 @@ export default function CampfireSpace() {
       .cf-playing,.cf-keys{left:50%;transform:translateX(-50%);white-space:nowrap}
       .cf-playing{bottom:5%;background:#081113a6;border-radius:32px;padding:2px 12px;gap:7px;border:1px solid #ffe5c333;backdrop-filter:blur(9px)}
       .cf-keys{bottom:1%;opacity:.8;font-size:11px;letter-spacing:1px}
+      @media(max-width:940px){.cf-title{display:none}}
       .cf-notes{position:absolute;z-index:6;right:2%;top:8%;bottom:7%;width:min(420px,96%);display:flex;flex-direction:column;gap:12px;background:#081216ef;backdrop-filter:blur(14px);border:1px solid #ffdaa63b;border-radius:18px;padding:22px;overflow:auto}
       .cf-notes header{display:flex;align-items:center;justify-content:space-between;font-size:19px}.cf-notes p{line-height:1.7;max-height:20%;overflow:auto}
       .cf-notes textarea{flex:1;min-height:90px;background:#ffffff08;padding:14px;line-height:2;border-radius:10px;resize:none}
