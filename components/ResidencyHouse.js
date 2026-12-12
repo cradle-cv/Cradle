@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 
 const ZONES = [
-  { id: 'attic', name: '阁楼', subtitle: '星空 · 夜间创作', href: '/residency/attic', requireLevel: 3 },
+  { id: 'attic', name: '阁楼', subtitle: '星系漫游 · 我的星球', href: '/residency/attic', requireLevel: 3 },
   { id: 'workshop', name: '装帧台', subtitle: '杂志 · 画册编辑', href: '/residency/workshop', requireLevel: 2 },
   { id: 'desk', name: '书桌', subtitle: '雨天玻璃 · 文字创作', href: '/residency/rain', requireLevel: 0 },
   { id: 'sofa', name: '客厅沙发', subtitle: '篝火 · 吉他和弦', href: '/residency/campfire', requireLevel: 2 },
