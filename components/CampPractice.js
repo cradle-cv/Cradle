@@ -147,7 +147,7 @@ export default function CampPractice({api,listener,group,size,scale}){
   },[id,api])
   useEffect(()=>{
     if(group){stop();highlight(-1)}
-  },[group?.label])
+  },[group?.label,group?.chords])
   async function start(demo){
     stop()
     const run={demo,lesson:l,marks:[],extra:0}
@@ -236,7 +236,7 @@ export default function CampPractice({api,listener,group,size,scale}){
       clearTimeout(fade.current);clearTimeout(settle.current)
       if(listener.current===free)listener.current=null
     }
-  },[guided,tips,id,group?.label,listener,api])
+  },[guided,tips,id,group?.label,group?.chords,listener,api])
   const countIn=index<0
   const bar=j=>Math.floor(j/span)+1
   const beatName=j=>1+Math.floor((j%span)/l.sub)+(j%l.sub?' &':'')

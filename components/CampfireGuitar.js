@@ -52,10 +52,12 @@ export const CHORD_GROUPS = [
   {id:'E',label:'E 调',chords:["E","B7","C#m","G#m","A","F#m","D#m7b5","B"]},
   {id:'F',label:'F 调',chords:["F","C7","Dm","Am","Bb","Gm","Em7b5","C"]},
   {id:'swing',label:'爵士 G',chords:["Gmaj7","D7","Em7","Bm7","Cmaj7","Am7","F#m7b5","B7"]},
+  {id:'custom',label:'自定义',chords:['C','Am7','Am','Em','G','D6','Fmaj7','G6']},
 ]
 
 // 每个位置的扩展和弦与基础和弦同根音。
 const extensions={
+  custom:['Cmaj7','A7','Asus2','Em7','G7','Dm7','F','D7'],
   power:["C7","G7","Am7","Em7","Fmaj7","Dm7","Bm7","Bb7"],
   jazz:["C","G","Am","Em","F","Dm","Bm","Am7"],
   blue:["A","E","F#m","C#m","D","Bm","B","G"],
@@ -69,8 +71,9 @@ const extensions={
   A:['Amaj7','B7','F#m7','C#m7','E7','Bm7','Dmaj7','G#m7'],
   folk:['G7','Cmaj7','E7','D7','A7','Dm7','Am','Fmaj7']
 }
-function bank(index,shift){
+function resolveBank(index,shift,custom){
   const base=CHORD_GROUPS[index]
+  if(base.id==='custom')return {...base,label:shift?'自定义 · X':'自定义',chords:custom[Number(shift)]}
   return shift?{...base,label:base.label+' ＋',chords:extensions[base.id]}:base
 }
 const TAU = Math.PI * 2
@@ -217,6 +220,60 @@ function readBanks(){
   }catch{}
   return bankKeys
 }
+const customStorage='cradle.campfire.custom.v1'
+const defaults=[CHORD_GROUPS.at(-1).chords,extensions.custom]
+const roots='C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B'.split(' ')
+const options=roots.map(root=>[root,[...new Set([
+  ...['','m','5','6','m7','7','maj7','m7b5'].map(s=>root+s),
+  ...Object.keys(CHORD_LIB).filter(n=>n.match(/^[A-G][#b]?/)[0]===root)
+])]])
+const supported=new Set(options.flatMap(([,list])=>list))
+function readCustom(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(customStorage))
+    if(Array.isArray(saved)&&saved.length===2&&saved.every(page=>Array.isArray(page)&&page.length===8&&new Set(page).size===8&&page.every(c=>supported.has(c))))return saved
+  }catch{}
+  return defaults
+}
+function CustomEditor({value,save,close}){
+ const ref=useRef(null)
+ const [draft,set]=useState(value)
+ const [error,warn]=useState('')
+ useEffect(()=>{
+   const el=ref.current
+   el.showModal()
+   return ()=>el.close()
+ },[])
+ function assign(page,i,name){
+   const next=draft.map(row=>row.slice())
+   const row=next[page],j=row.indexOf(name)
+   if(j>=0)row[j]=row[i]
+   row[i]=name
+   set(next)
+ }
+ function submit(){
+   try{localStorage.setItem(customStorage,JSON.stringify(draft))}
+   catch{warn('保存失败，请检查浏览器存储权限。');return}
+   save(draft)
+ }
+ const names=['主组','X 扩展']
+ return <dialog ref={ref} className="cf-bind" aria-label="编辑自定义和弦" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+   <header>自定义和弦<button aria-label="取消编辑" onClick={close}>×</button></header>
+   <p>同一列选到已有和弦时，两个方向自动互换。</p>
+   <div style={{display:'grid',gridTemplateColumns:'64px 1fr 1fr',gap:6,alignItems:'center',textAlign:'center',fontSize:14,color:'#ffcf97'}}>
+     <span>方向</span><b>主组</b><b>X 扩展</b>
+     {labels.map((key,i)=><div key={key} style={{display:'contents'}}>
+       <span style={{fontFamily:'monospace',textAlign:'left'}}>{'↑↗→↘↓↙←↖'[i]} {key}</span>
+       {draft.map((row,p)=><select key={p} style={{width:'100%',minWidth:0,background:p?'#30261d':'#142628'}} aria-label={names[p]+' '+key} value={row[i]} onChange={e=>assign(p,i,e.target.value)}>
+         {options.map(([root,list])=><optgroup key={root} label={root}>{list.map(n=><option key={n} value={n}>{n}</option>)}</optgroup>)}
+       </select>)}
+     </div>)}
+   </div>
+   <p role="status">{error||'保存在当前浏览器。按 X 切换两组，9 止音。'}</p>
+   <footer><button onClick={()=>set(defaults)}>恢复默认</button><button onClick={submit}>保存并演奏</button></footer>
+ </dialog>
+}
+
 function BankEditor({bindings,current,save,close}){
   const ref=useRef(null)
   const [draft,edit]=useState(bindings)
@@ -307,6 +364,9 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
   const geo = useRef({ w: 0, h: 0, ys: [] })
 
   const [bindings,saveBindings]=useState(bankKeys)
+  const [custom,setCustom]=useState(defaults)
+  useEffect(()=>setCustom(readCustom()),[])
+  const bank=useCallback((index,extended)=>resolveBank(index,extended,custom),[custom])
   const [editing,editKeys]=useState(false)
   useEffect(()=>saveBindings(readBanks()),[])
   const [groupIdx, setGroupIdx] = useState(0)
@@ -355,7 +415,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
       setChord(previous)
     }
   },[song,setChord])
-  useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift])
+  useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift,bank])
   const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set(),locked:false,release:null})
   const selectBank=useCallback((index,extended)=>{
     const state=keys.current
@@ -367,7 +427,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     setGroupIdx(index)
     setShift(extended)
     if(!same||position>=0)setChord(bank(index,extended).chords[same?position:0])
-  },[setChord])
+  },[setChord,bank])
 
 
   const toggleExtension=useCallback(()=>{
@@ -647,7 +707,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     const ang = (Math.atan2(y, x) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
     const i = Math.floor(ang / (TAU / 8)) % 8
     setChord(group.chords[i])
-  }, [groupIdx,shift,setChord,song,page])
+  }, [groupIdx,shift,setChord,song,page,bank])
   const onWheelDown = e => { if (disabled) return; e.preventDefault(); wheelRef.current.setPointerCapture(e.pointerId); wheelDrag.current = true; pickFromPoint(e.clientX, e.clientY); ensureAudio() }
   const onWheelMove = e => { if (wheelDrag.current) pickFromPoint(e.clientX, e.clientY) }
   const onWheelUp = () => { wheelDrag.current = false }
@@ -702,6 +762,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
       if(alt<0&&!bindings[k]&&!/^(Key[WASDX]|Space|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
+      if(k==='KeyX'&&CHORD_GROUPS[state.index].id==='custom')return toggleExtension()
       if(k==='KeyX'||k==='Numpad9'||k==='Digit9')return silence()
       if(alt>=0)return single(alt)
       if(k==='Space'||/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
@@ -726,7 +787,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     window.addEventListener('keyup',up)
     window.addEventListener('blur',reset)
     return ()=>{window.removeEventListener('keydown',h);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset)}
-  },[editing,bindings,disabled,toggleExtension,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
+  },[editing,bindings,bank,disabled,toggleExtension,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
 
   useEffect(()=>{const state=keys.current;return ()=>clearTimeout(state.release)},[])
 
@@ -738,7 +799,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
       const pads = navigator.getGamepads ? navigator.getGamepads() : []
       const gp = pads && [...pads].find(Boolean)
       setPad(p => (!!gp === p ? p : !!gp))
-      if (!gp || disabled) return
+      if (!gp || disabled || editing) return
       const [lx, ly, , ry] = [gp.axes[0] || 0, gp.axes[1] || 0, gp.axes[2] || 0, gp.axes[3] || 0]
       if (Math.hypot(lx, ly) > 0.6) {
         const ang = (Math.atan2(ly, lx) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
@@ -757,7 +818,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [disabled, groupIdx, shift, song,page,setChord, crossStrings, changeGroup, ensureAudio])
+  }, [disabled, editing, bank, groupIdx, shift, song,page,setChord, crossStrings, changeGroup, ensureAudio])
 
   /* ---------- 画面 ---------- */
   const seg = (i, r0, r1) => {
@@ -769,7 +830,14 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
 
   return (
     <div className="cf-stage">
-      {editing&&<BankEditor current={group.id} bindings={bindings} save={saveBindings} close={()=>editKeys(false)}/>}
+      {editing==='custom'&&<CustomEditor value={custom} close={()=>editKeys(false)} save={next=>{
+        const state=keys.current
+        const slot=Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
+        setCustom(next)
+        setChord(next[Number(state.shift)][slot])
+        editKeys(false)
+      }}/>}
+      {editing===true&&<BankEditor current={group.id} bindings={bindings} save={saveBindings} close={()=>editKeys(false)}/>}
       {practice&&<CampPractice size={size} scale={scale} api={api} listener={listener}/>}
       <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><LiveFire/><div className="cf-light"/></div>
             <div className="cf-pad" ref={padRef} style={{cursor:horizontal?'ew-resize':'ns-resize'}}
@@ -815,7 +883,10 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
           <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
         </div>
         <div className="cf-mini">
-          <button aria-pressed={locked} title="R 切换扩展和弦" onClick={toggleExtension}>{locked?'扩展已锁定':shift?'临时扩展':'扩展和弦'} · R</button>
+          {group.id==='custom'?<>
+            <button aria-pressed={shift} title="X 切换主组与扩展" onClick={toggleExtension}>{shift?'回主组':'扩展'} · X</button>
+            <button aria-label="编辑自定义和弦" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys('custom')}}>编辑</button>
+          </>:<button aria-pressed={locked} title="R 切换扩展和弦" onClick={toggleExtension}>{locked?'扩展已锁定':shift?'临时扩展':'扩展和弦'} · R</button>}
           <button aria-label="换组快捷键" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys(true)}}>键位{codeFor(bindings,group.id)?.slice(3) && ' · '+codeFor(bindings,group.id).slice(3)}</button>
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
