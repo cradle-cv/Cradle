@@ -28,3 +28,16 @@
 .ao footer{font-size:13px}.ao h1{font-size:25px}
 }
 @media(max-height:510px){.ao header{top:18%;max-width:29%}.ao aside{max-height:78%;top:19%;width:40%;bottom:auto}.ao footer{bottom:2%;gap:3px}.ao footer button{padding:4px 10px}}
+
+.ao footer{display:flex;align-items:center;gap:6px;background:#120d254d;padding:5px;border-radius:40px;border:1px solid #e8d3ff29;backdrop-filter:blur(15px)}
+.ao footer div{gap:5px}
+.ao footer button{border-radius:50%;padding:0;width:48px;height:48px;font-size:13px;background:radial-gradient(ellipse at 34% 10%,#b2cff866,#4c448655 50%,#111429bb);border-color:#ccedfe52;box-shadow:inset 0 0 10px #9eb6ff30;transition:transform .25s,box-shadow .25s}
+.ao footer button:hover{transform:translateY(-3px);box-shadow:0 0 19px #97bdff66}
+.ao footer button[aria-label]{font:25px Georgia}
+.ao footer button.warm{background:radial-gradient(ellipse at 35% 20%,#fff2d1,#ffb891 47%,#bc6788);border-color:#ffe2cf}
+.ao-top button,.ao-top a{background:#110f2433;border:0;color:#ddd6f1}
+.ao header{max-width:min(25%,306px)}
+.ao header p{color:#f3e5ff;text-shadow:0 1px 6px #000,0 0 12px #000}
+.ao aside{background:#100e23db;border-color:#e2c8ff30}
+@media(max-width:740px) and (min-height:511px){.ao header{max-width:86%}}
+@media(max-width:480px),(max-height:510px){.ao footer button{height:42px;width:42px;font-size:12px}.ao footer{bottom:max(12px,env(safe-area-inset-bottom))}}

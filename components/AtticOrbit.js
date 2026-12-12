@@ -51,11 +51,11 @@ export default function AtticOrbit(){
  <ResidencyExitButton theme="dark"/>
  <div className="ao-top"><button onClick={async()=>{if(music)sound.current.pause();else try{sound.current.volume=.32;await sound.current.play()}catch{M('音乐暂时不可用');return}U(!music)}}>{music?'关闭音乐':'♫ 音乐'}</button><a href="/residency/attic/lanterns">旧天灯 ↗</a></div>
  <audio ref={sound} src="/audio/attic.mp3" loop preload="none"/>
- {!draft&&<><header><small>CRADLE　 /　 THE ATTIC</small><h1>{planet?.name||'星系漫游'}</h1>
- <p>{planet?(index===0?(mine.saved?'我的星球':'我的星球 · 可设计'):planet.author?planet.author+' 的星球':'探索星球')+'　·　'+terrain[planet.terrain]: '拖动旋转　·　滚轮或双指缩放　·　点选星球靠近'}</p>
+ {!draft&&<><header>
+ {planet&&<><h1>{planet.name}</h1>{planet.author&&<small>{planet.author}</small>}</>}
  {planet?.story&&<p>{planet.story}</p>}{msg&&<p role="status">{msg}</p>}</header>
- <footer>{planet&&<div><button onClick={()=>travel(list[(index+list.length-1)%list.length].id)}>‹ 上一颗</button><button onClick={()=>travel('')}>返回星图</button><button onClick={()=>travel(list[(index+1)%list.length].id)}>下一颗 ›</button></div>}
- <div><button onClick={()=>P(!panel)}>星图目录</button><button onClick={()=>travel('home')}>我的星球</button><button className="warm" onClick={()=>{travel('home');D({...mine})}}>设计星球</button></div></footer></>}
+ <footer aria-label="星球导航">{planet&&<div><button onClick={()=>travel(list[(index+list.length-1)%list.length].id)} aria-label="上一颗" title="上一颗">‹</button><button onClick={()=>travel('')}>星河</button><button onClick={()=>travel(list[(index+1)%list.length].id)} aria-label="下一颗" title="下一颗">›</button></div>}
+ <div><button onClick={()=>P(!panel)}>星图</button><button onClick={()=>travel('home')} title="我的星球">回家</button><button className="warm" onClick={()=>{travel('home');D({...mine})}} title="设计我的星球">造星</button></div></footer></>}
  {panel&&!draft&&<aside><button className="close" aria-label="关闭目录" onClick={()=>P(false)}>×</button><h2>驻地邻居 · {neighbors.length}</h2>
  {access===401?<a href="/login?redirect=%2Fresidency%2Fattic">登录后探访住户 →</a>:access===403?<p>达到「入心」等级后可探访。</p>:access===200&&!neighbors.length?<p>暂时还没有邻居公开星球。</p>:null}
  {neighbors.map(p=><button className="row" key={p.id} onClick={()=>travel(p.id)}>{p.name}　<small>{p.author}</small></button>)}
