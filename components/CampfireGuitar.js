@@ -329,6 +329,8 @@ function BankEditor({bindings,current,save,close}){
   </dialog>
 }
 
+const rightCodes=['Space','KeyJ','KeyK','KeyL','Semicolon','Quote']
+const rightLabels=['␣','J','K','L',';',"'"]
 function Picking({guide,song,chord,glow}){
  const {cols,at,held,bar,c}=guide
  const ink=glow?.ok===false?'#ff8277':glow?.ok?'#71e3a0':'#ffd396'
@@ -337,18 +339,20 @@ function Picking({guide,song,chord,glow}){
     <b>{bar} · {c}　{labels[song.keys.indexOf(c)%8]}</b>
     <span style={{color:ink}}>{chord===c?'右手拨弦':'请换到 '+c}</span>
    </header>
-   <svg role="img" aria-label={'弦序 '+cols.map(col=>col.map(n=>6-n.key).join('+')).join(' ')} viewBox="0 0 238 122" style={{width:'100%',maxHeight:'21dvh'}}>
+   <svg role="img" aria-label={'弦序 '+cols.map(col=>col.map(n=>6-n.key).join('+')).join(' ')} viewBox="0 0 238 144" style={{width:'100%',maxHeight:'21dvh'}}>
     {Array.from({length:6},(_,j)=><g key={j}>
       <text x="5" y={19+j*12} fontSize="11" fill="#fce1b8">{j+1}</text>
       <path d={'M22 '+(15+j*12)+'H236'} stroke="#ffdeb0" strokeOpacity=".48" strokeWidth={.6+j*.15}/>
     </g>)}
     <text x="3" y="97" fontSize="12" fill="#fff3d8">弦</text>
-    <text x="3" y="117" fontSize="12" fill="#ffd396">键</text>
+    <text x="3" y="117" fontSize="12" fill="#ffd396">数</text>
+    <text x="3" y="137" fontSize="12" fill="#fff3d8">键</text>
     {cols.map((col,i)=><g key={i} transform={'translate('+(22+210*(i+.5)/cols.length)+' 0)'} textAnchor="middle" fontFamily="monospace">
-      {i===at&&<rect y="3" x="-15" width="30" height="118" rx="7" fill={ink} fillOpacity=".18" stroke={ink}/>}
+      {i===at&&<rect y="3" x="-15" width="30" height="139" rx="7" fill={ink} fillOpacity=".18" stroke={ink}/>}
       {col.map(({key,fret})=><text key={key} y={20+(5-key)*12} fontSize="17" fontWeight="bold" fill={i<at||i===at&&held.includes(key)?'#71e3a0':i===at?ink:'#fff8ec'} stroke="#191814" strokeWidth="2" paintOrder="stroke">{fret??'×'}</text>)}
       <text y="97" fontSize={col.length>1?13:16} fill="#fff3d8">{col.map(n=>6-n.key).join('+')}</text>
       <text y="117" fontWeight="bold" fontSize={col.length>1?13:17} fill="#ffd396">{col.map(n=>n.key).join('+')}</text>
+      <text y="137" fontSize={col.length>1?13:17} fontWeight="bold" fill="#fff3d8">{col.map(n=>rightLabels[n.key]).join('+')}</text>
     </g>)}
    </svg>
  </aside>
@@ -567,14 +571,14 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     }
     strings.current.forEach(s=>s.amp=0)
   },[])
-  const single=useCallback(i=>{
+  const single=useCallback((i,fixed=false)=>{
     const notes=CHORD_LIB[chordRef.current].notes
     const dropD=notes[0]==null&&notes[1]==null&&notes[2]==='D3'
     const exact=songRef.current?.tab
-    const s=exact||dropD?i:stringIndex(i,notes,melody.current?.s)
+    const s=fixed||exact||dropD?i:stringIndex(i,notes,melody.current?.s)
     const f=listener.current?.note?.(chordRef.current,s)
     const digit=songRef.current?.shapes?.[chordRef.current]?.[s]
-    const pitch=exact?(f!=null?noteName(tuning[s]+f):digit==='x'?null:digit?noteName(tuning[s]+Number(digit)):notes[s]):dropD?['D2','A2'][i]:undefined
+    const pitch=exact?(f!=null?noteName(tuning[s]+f):digit==='x'?null:digit?noteName(tuning[s]+Number(digit)):notes[s]):!fixed&&dropD?['D2','A2'][i]:undefined
     played(String(i),[s])
     if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74,0,pitch)
     else ensureAudio().then(()=>pluck(s,.74,0,pitch))
@@ -738,7 +742,6 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
   useEffect(() => {
     const state=keys.current
     const {held,shifts}=state
-    const aliases=['KeyN','KeyJ','KeyK','KeyL','Semicolon','Quote']
     const up=e=>{
       held.delete(e.code)
       if(shifts.delete(e.code)&&!shifts.size&&!state.locked){
@@ -780,14 +783,14 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
       }
       if(k==='Space'&&a?.closest?.('audio'))return
       if(k==='KeyR'){e.preventDefault();if(!e.repeat)toggleExtension();return}
-      const alt=aliases.indexOf(k)
-      if(alt<0&&!bindings[k]&&!/^(Key[WASDX]|Space|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
+      const alt=k==='KeyN'?0:rightCodes.indexOf(k)
+      if(alt<0&&!bindings[k]&&!/^(Key[WASDX]|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
       if(k==='KeyX'&&CHORD_GROUPS[state.index].id==='custom')return toggleExtension()
       if(k==='KeyX'||k==='Numpad9'||k==='Digit9')return silence()
-      if(alt>=0)return single(alt)
-      if(k==='Space'||/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
+      if(alt>=0)return single(alt,k!=='KeyN')
+      if(/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bindings[k]){
         const index=CHORD_GROUPS.findIndex(g=>g.id===bindings[k])
         selectBank(index,state.shift)
@@ -923,7 +926,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
         </>}
         {group.id==='custom'&&<small style={{color:'#fff2d9',marginTop:5,whiteSpace:'nowrap',textShadow:'0 1px 4px #000'}}>点和弦名更换 · 点扇区演奏</small>}
         {song?.tab&&guide?<Picking {...{guide,song,chord,glow}}/>:showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
-        {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
+        {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>空格 J K L ; ' · 六弦至一弦</div>}
       </div>
 
       <div className="cf-playing">
