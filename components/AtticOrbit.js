@@ -61,7 +61,7 @@ export default function AtticOrbit(){
  return <main className="ao">
  <canvas ref={canvas} aria-label="三维星图，拖动旋转、滚轮或双指缩放，点选星球飞近"/>
  <ResidencyExitButton theme="dark"/>
- <div className="ao-top"><button disabled={motion===null} onClick={toggleMotion}>{motion===false?'▷ 开启光影':'Ⅱ 暂停光影'}</button><button onClick={async()=>{if(music)sound.current.pause();else try{sound.current.volume=.32;await sound.current.play()}catch{M('音乐暂时不可用');return}U(!music)}}>{music?'关闭音乐':'♫ 音乐'}</button><a href="/residency/attic/lanterns">旧天灯</a></div>
+ <div className="ao-top"><button disabled={motion===null} onClick={toggleMotion}>{motion===false?'▷ 开启动效':'Ⅱ 暂停动效'}</button><button onClick={async()=>{if(music)sound.current.pause();else try{sound.current.volume=.32;await sound.current.play()}catch{M('音乐暂时不可用');return}U(!music)}}>{music?'关闭音乐':'♫ 音乐'}</button><a href="/residency/attic/lanterns">旧天灯</a></div>
  <audio ref={sound} src="/audio/attic.mp3" loop preload="none"/>
  {!draft&&<><header>
  {planet&&<><h1>{planet.name}</h1>{planet.author&&<small>{planet.author}</small>}</>}
