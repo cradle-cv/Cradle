@@ -1,8 +1,6 @@
 export const labels=['W','WD','D','SD','S','AS','A','WA']
 export function direction(code,held){
   const key=code.slice(3)
-  const alt='ECZQ'.indexOf(key)
-  if(alt>=0)return 1+alt*2
   const other=[...held].reverse().find(c=>c!==code&&'WASD'.includes(c.slice(3)))
   const pair=labels.findIndex(l=>l===key+other?.[3]||l===other?.[3]+key)
   return pair<0?labels.indexOf(key):pair
@@ -18,4 +16,10 @@ export function voicing(name){
   const shapes={maj:['022100','x02220'],m:['022000','x02210'],7:['020100','x02020'],m7:['020000','x02010'],maj7:['021100','x02120']}
   const frets=shapes[m[3]||'maj'][e<a?0:1].split('').map(x=>x==='x'?null:Number(x)+base)
   return {shape:frets.map(f=>f??'x').join(''),notes:frets.map((f,i)=>f===null?null:pitch(tuning[i]+f))}
+}
+
+export const bankKeys={KeyQ:'live',KeyE:'G',KeyZ:'D',KeyC:'A'}
+export function stringIndex(key, notes, assist){
+  // 单拨 0 时跟随最低有效音；扫弦和谱架指定的旋律保留原弦位。
+  return key===0 && assist!==0 ? Math.max(0,notes.findIndex(Boolean)) : key
 }

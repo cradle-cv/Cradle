@@ -156,7 +156,7 @@ export default function CampScore({controls,open,melody}){
       <div className="cf-paper" key={sheet?.name} ref={paper}>
         {sheet?.kind==='pdf'?<iframe title="吉他谱" src={sheet.url+'#toolbar=1&view=FitH'} style={{width:'100%',height:'32dvh'}}/>:sheet?.kind==='img'?<img alt="吉他谱" src={sheet.url} style={{width:zoom+'%',maxWidth:'none'}}/>:<ScoreText choose={choose} value={sheet?.value??'C   | G   | Am  | Em  | F   | C   | Dm  | G'}/>}
       </div>
-      {!sheet&&<p>W C　A F　S G　D Am<br/>WA / Q　Cm　 ·　 AS / Z　Dm　 ·　 SD / C　Em　 ·　 WD / E　Bm<br/>小键盘 0 1 2 3 4 5 对应六至一弦，指法中的 x 为闷音。</p>}
+      {!sheet&&<p>八向组：W → C　A → F　S → G　D → Am<br/>WA → Cm　AS → Dm　SD → Em　WD → Bm<br/>Q 八向　E G 调　Z D 调　C A 调　J / L 遍历全部组<br/>按住 Shift 切到扩展和弦，松开回到对应基础和弦。<br/>0 最低有效音　1 至 5 五弦至一弦　6 上扫　空格下扫　X 止音</p>}
     </div>
     {view==='music'&&current&&<>
       <div className="cf-line">

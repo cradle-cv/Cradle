@@ -6,7 +6,7 @@
 // 音色用民谣吉他采样（tonejs-instruments），采样没加载好之前用 Karplus-Strong 拨弦合成顶上，第一下就有声音。
 
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { direction, labels, voicing } from './campKeys'
+import { direction, labels, voicing, bankKeys, stringIndex } from './campKeys'
 import * as Tone from 'tone'
 
 const GUITAR_BASE_URL = 'https://nbrosowsky.github.io/tonejs-instruments/samples/guitar-acoustic/'
@@ -43,9 +43,23 @@ export const CHORD_GROUPS = [
   { id: 'C', label: 'C 调', chords: ['C', 'G', 'Am', 'Em', 'F', 'Dm','Am7','Cadd9'] },
   { id: 'G', label: 'G 调', chords: ['G', 'D', 'Em', 'Bm', 'C', 'Am','Em7','Dsus4'] },
   { id: 'D', label: 'D 调', chords: ['D', 'A', 'Bm', 'F#m', 'G', 'Em','Dsus2','Asus2'] },
+  { id:'A', label:'A 调', chords:['A','B','F#m','C#m','E','Bm','D','G#m'] },
   { id: 'folk', label: '夜色', chords: ['G', 'Cadd9', 'Em7', 'Dsus4', 'Am7', 'Dsus2','Asus2','F'] },
 ]
 
+// 每个位置的扩展和弦与基础和弦同根音。
+const extensions={
+  live:['Cmaj7','Bm7','Am7','Em7','G7','Dm7','Fmaj7','Cm7'],
+  C:['Cmaj7','G7','Am7','Em7','Fmaj7','Dm7','A7','C7'],
+  G:['Gmaj7','D7','Em7','Bm7','Cmaj7','Am7','E7','Dmaj7'],
+  D:['Dmaj7','A7','Bm7','F#m7','Gmaj7','Em7','D7','Amaj7'],
+  A:['Amaj7','B7','F#m7','C#m7','E7','Bm7','Dmaj7','G#m7'],
+  folk:['G7','Cmaj7','E7','D7','A7','Dm7','Am','Fmaj7']
+}
+function bank(index,shift){
+  const base=CHORD_GROUPS[index]
+  return shift?{...base,label:base.label+' ＋',chords:extensions[base.id]}:base
+}
 const TAU = Math.PI * 2
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 
@@ -199,7 +213,20 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
   const [pad, setPad] = useState(null)
   const [horizontal,setHorizontal]=useState(false)
 
-  const group = CHORD_GROUPS[groupIdx]
+  const [shift,setShift]=useState(false)
+  const group=bank(groupIdx,shift)
+  const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set()})
+  const selectBank=useCallback((index,extended)=>{
+    const state=keys.current
+    const old=bank(state.index,state.shift)
+    const position=old.chords.indexOf(chordRef.current)
+    const same=state.index===index
+    state.index=index
+    state.shift=extended
+    setGroupIdx(index)
+    setShift(extended)
+    if(!same||position>=0)setChord(bank(index,extended).chords[same?position:0])
+  },[setChord])
 
 
   const ensureAudio = useCallback(async () => {
@@ -249,10 +276,9 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
   }, [ensureAudio, pluck])
 
   const changeGroup = useCallback(d => {
-    const n=(groupIdx+d+CHORD_GROUPS.length)%CHORD_GROUPS.length
-    setGroupIdx(n)
-    setChord(CHORD_GROUPS[n].chords[0])
-  },[groupIdx,setChord])
+    const {index,shift}=keys.current
+    selectBank((index+d+CHORD_GROUPS.length)%CHORD_GROUPS.length,shift)
+  },[selectBank])
 
   /* ---------- 琴弦区：尺寸与绘制 ---------- */
   useEffect(() => {
@@ -343,23 +369,36 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
     if (Math.hypot(x, y) < r.width * 0.14) return
     const ang = (Math.atan2(y, x) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
     const i = Math.floor(ang / (TAU / 8)) % 8
-    setChord(CHORD_GROUPS[groupIdx].chords[i])
-  }, [groupIdx])
+    setChord(bank(groupIdx,shift).chords[i])
+  }, [groupIdx,shift,setChord])
   const onWheelDown = e => { if (disabled) return; e.preventDefault(); wheelRef.current.setPointerCapture(e.pointerId); wheelDrag.current = true; pickFromPoint(e.clientX, e.clientY); ensureAudio() }
   const onWheelMove = e => { if (wheelDrag.current) pickFromPoint(e.clientX, e.clientY) }
   const onWheelUp = () => { wheelDrag.current = false }
 
   /* ---------- 键盘 ---------- */
   useEffect(() => {
-    const held=new Set()
-    const up=e=>held.delete(e.code)
-    const reset=()=>held.clear()
+    const state=keys.current
+    const {held,shifts}=state
+    const up=e=>{
+      held.delete(e.code)
+      if(shifts.delete(e.code)&&!shifts.size)selectBank(state.index,false)
+    }
+    const reset=()=>{
+      held.clear();shifts.clear()
+      if(state.shift)selectBank(state.index,false)
+    }
+    if(disabled)reset()
     const h=e=>{
       const a=e.target
       if(disabled||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||a?.isContentEditable||a?.closest?.('textarea,select,input:not([type=range])'))return
       const k=e.code
-      if(k==='Space'&&a.tagName==='BUTTON'&&a.matches(':focus-visible'))return
-      if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-5])$/.test(k))return
+      if(k==='ShiftLeft'||k==='ShiftRight'){
+        if(!shifts.size)selectBank(state.index,true)
+        shifts.add(k)
+        return
+      }
+      if(k==='Space'&&a?.closest?.('audio'))return
+      if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-6])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
       if(k==='KeyX'){
@@ -368,22 +407,28 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
         strings.current.forEach(s=>s.amp=0)
         return
       }
-      if(k==='Space')return void strum(e.shiftKey?'up':'down')
+      if(k==='Space'||k==='Numpad6'||k==='Digit6')return void strum(k==='Space'?'down':'up')
+      if(bankKeys[k]){
+        const index=CHORD_GROUPS.findIndex(g=>g.id===bankKeys[k])
+        selectBank(index,state.shift)
+        setChord(bank(index,state.shift).chords[0])
+        return
+      }
       if(/^Key[IJKL]$/.test(k))return changeGroup('IJ'.includes(k[3])?-1:1)
       if(/^[ND]/.test(k)){
         const i=Number(k.slice(-1))
-        ensureAudio().then(()=>pluck(i,.74))
+        ensureAudio().then(()=>pluck(stringIndex(i,CHORD_LIB[chordRef.current].notes,melody.current?.s),.74))
         return
       }
       held.add(k)
-      setChord(CHORD_GROUPS[groupIdx].chords[direction(k,held)])
+      setChord(bank(state.index,state.shift).chords[direction(k,held)])
       ensureAudio()
     }
     window.addEventListener('keydown',h)
     window.addEventListener('keyup',up)
     window.addEventListener('blur',reset)
     return ()=>{window.removeEventListener('keydown',h);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset)}
-  },[disabled,groupIdx,strum,changeGroup,ensureAudio,pluck,setChord])
+  },[disabled,selectBank,strum,changeGroup,ensureAudio,pluck,setChord])
 
   /* ---------- 手柄：左摇杆推和弦，右摇杆当拨弦板，L1 / R1 换组 ---------- */
   useEffect(() => {
@@ -397,7 +442,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
       const [lx, ly, , ry] = [gp.axes[0] || 0, gp.axes[1] || 0, gp.axes[2] || 0, gp.axes[3] || 0]
       if (Math.hypot(lx, ly) > 0.6) {
         const ang = (Math.atan2(ly, lx) + Math.PI / 2 + TAU + Math.PI / 8) % TAU
-        const name = CHORD_GROUPS[groupIdx].chords[Math.floor(ang / (TAU / 8)) % 8]
+        const name = bank(groupIdx,shift).chords[Math.floor(ang / (TAU / 8)) % 8]
         if (name !== chordRef.current) setChord(name)
       }
       const { h: ph } = geo.current
@@ -412,7 +457,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [disabled, groupIdx, crossStrings, changeGroup, ensureAudio])
+  }, [disabled, groupIdx, shift, setChord, crossStrings, changeGroup, ensureAudio])
 
   /* ---------- 画面 ---------- */
   const seg = (i, r0, r1) => {
@@ -469,7 +514,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
         <button onClick={()=>strum('down')} aria-label="向下扫弦">↓ 扫弦</button>
         <button onClick={()=>strum('up')} aria-label="向上扫弦">↑ 扫弦</button>
       </div>
-      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 可双按 · Q Z C E 斜向　｜　小键盘或数字 0 至 5 低 → 高　｜　空格扫弦 · X 止音 · J / L 换组'}</div>
+      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 低音 · 1 至 5 拨弦 · 6 ↑ 空格 ↓ · X 止音'}</div>
     </div>
   )
 }
