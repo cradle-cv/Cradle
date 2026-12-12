@@ -1,4 +1,5 @@
 'use client'
+import CampPractice from './CampPractice'
 import {useState,useEffect,useRef} from 'react'
 import {pitch,tuning,voicing} from './campKeys'
 
@@ -45,7 +46,7 @@ function ScoreText({value,choose}){
   return <pre style={{whiteSpace:'pre',font:'15px/1.9 monospace'}}>{value.split(/(\b[A-G][#b]?(?:maj7|m7|m|7|sus[24]|add9)?\b)/g).map((s,i)=>i%2&&(voicing(s)||['Cadd9','Dsus2','Dsus4','Asus2'].includes(s))?<button className="cf-token" key={i} onClick={()=>choose(s)}>{s}</button>:s)}</pre>
 }
 
-export default function CampScore({controls,open,melody}){
+export default function CampScore({controls,open,melody,group,api,listener}){
   const [sheet,setSheet]=useState(null),[src,setSrc]=useState('')
   const [slots,setSlots]=useState([]),[msg,status]=useState(''),[err,error]=useState('')
   const [piano,setPiano]=useState(false),[time,clock]=useState(0),[speed,rate]=useState(1)
@@ -65,8 +66,8 @@ export default function CampScore({controls,open,melody}){
   useEffect(()=>()=>{if(sheet?.url)URL.revokeObjectURL(sheet.url)},[sheet])
   useEffect(()=>{if(!open)audio.current?.pause()},[open])
   useEffect(()=>{
-    if(open&&follow&&current?.chord)controls.current?.(current.chord)
-  },[open,follow,current?.chord,controls])
+    if(open&&view!=='course'&&follow&&current?.chord)controls.current?.(current.chord)
+  },[open,view,follow,current?.chord,controls])
   useEffect(()=>{
     if(!open||!scroll||view!=='sheet')return
     const id=setInterval(()=>{if(paper.current)paper.current.scrollTop+=scroll},80)
@@ -141,11 +142,13 @@ export default function CampScore({controls,open,melody}){
     <div className="cf-line">
       <label>＋ 吉他谱<input type="file" aria-label="上传吉他谱" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.tab,.cho,.pro,.chordpro" onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></label>
       <label>♫ 音乐扒谱<input type="file" aria-label="上传音乐" accept="audio/*" onChange={e=>{analyze(e.target.files[0]);e.target.value=''}}/></label>
-      {src&&<button onClick={()=>setView(view==='sheet'?'music':'sheet')}>{view==='sheet'?'看扒谱':'看原谱'}</button>}
+      <button aria-pressed={view==='course'} onClick={()=>{audio.current?.pause();setView(view==='course'?'sheet':'course')}}>{view==='course'?'返回谱面':'和弦练习'}</button>
+      {src&&<button onClick={()=>setView(view==='music'?'sheet':'music')}>{view==='music'?'看原谱':'看扒谱'}</button>}
       <small style={{marginLeft:'auto'}}>仅本机处理</small>
     </div>
     {err&&<p role="alert">{err}</p>}
-    {src&&<div className="cf-line">
+    {open&&view==='course'&&group&&<CampPractice key={group.label} group={group} api={api} listener={listener}/>}
+    {src&&<div className="cf-line" style={{display:view==='course'?'none':'flex'}}>
       <audio key={src} controls ref={audio} src={src} onPlay={tick} onSeeked={tick} onPause={tick} onLoadedMetadata={()=>{audio.current.volume=.55}}/>
       <button onClick={()=>{const v=speed===1 ? .75 : speed===.75 ? .5 : 1;rate(v);audio.current.playbackRate=v}}>{speed}×</button>
     </div>}
@@ -156,7 +159,7 @@ export default function CampScore({controls,open,melody}){
       <div className="cf-paper" key={sheet?.name} ref={paper}>
         {sheet?.kind==='pdf'?<iframe title="吉他谱" src={sheet.url+'#toolbar=1&view=FitH'} style={{width:'100%',height:'32dvh'}}/>:sheet?.kind==='img'?<img alt="吉他谱" src={sheet.url} style={{width:zoom+'%',maxWidth:'none'}}/>:<ScoreText choose={choose} value={sheet?.value??'C   | G   | Am  | Em  | F   | C   | Dm  | G'}/>}
       </div>
-      {!sheet&&<p>八向组：W → C　A → F　S → G　D → Am<br/>WA → Cm　AS → Dm　SD → Em　WD → Bm<br/>Q 八向　E G 调　Z D 调　C A 调　J / L 遍历全部组<br/>按住 Shift 切到扩展和弦，松开回到对应基础和弦。<br/>0 最低有效音　1 至 5 五弦至一弦　6 / 空格下扫　7 上扫　X 止音</p>}
+      {!sheet&&<p>八向组：W → C　A → F　S → G　D → Am<br/>WA → Cm　AS → Dm　SD → Em　WD → Bm<br/>Q 八向　E G 调　Z D 调　C A 调　[ ] 遍历全部组<br/>按住 Shift 切到扩展和弦，松开回到对应基础和弦。<br/>0 最低有效音　1 至 5 五弦至一弦　6 / 空格下扫　7 上扫　9 止音<br/>无小键盘：N J K L ; ' 对应 0 1 2 3 4 5</p>}
     </div>
     {view==='music'&&current&&<>
       <div className="cf-line">

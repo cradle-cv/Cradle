@@ -2,6 +2,7 @@
 // 目标路径：components/CampfireSpace.js
 
 import { useState, useRef, useEffect, useCallback } from 'react'
+import CampRecorder from './CampRecorder'
 import CampScore from './CampScore'
 import ResidencyExitButton from '@/components/ResidencyExitButton'
 import CampfireGuitar from '@/components/CampfireGuitar'
@@ -13,6 +14,8 @@ const FONTS = [
 ]
 
 export default function CampfireSpace() {
+  const api=useRef(null),listener=useRef(null)
+  const [group,onBank]=useState(null)
   const [practice,train]=useState(false)
   const [notes,setNotes]=useState(false)
   const controls=useRef(null), melody=useRef(null)
@@ -97,11 +100,12 @@ export default function CampfireSpace() {
   })
 
   return <main className="cf-room">
-    <CampScore open={score&&!notes} controls={controls} melody={melody}/>
-    <CampfireGuitar practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CampScore group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>
+    <CampfireGuitar api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
+      <CampRecorder api={api}/>
       <button aria-pressed={practice} onClick={()=>{train(!practice);setNotes(false);setScore(false);setShowMixer(false)}}>练习</button>
       <button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>谱架</button>
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
@@ -151,7 +155,8 @@ export default function CampfireSpace() {
       .cf-playing,.cf-keys{left:50%;transform:translateX(-50%);white-space:nowrap}
       .cf-playing{bottom:5%;background:#081113a6;border-radius:32px;padding:2px 12px;gap:7px;border:1px solid #ffe5c333;backdrop-filter:blur(9px)}
       .cf-keys{bottom:1%;opacity:.8;font-size:11px;letter-spacing:1px}
-      @media(max-width:940px){.cf-title{display:none}}
+      @media(max-width:1080px){.cf-title{display:none}}
+      @media(max-width:490px){.cf-room .cf-tools button{font-size:11px;padding:3px 4px}.cf-tools{right:1%;padding:0 3px}}
       .cf-notes{position:absolute;z-index:6;right:2%;top:8%;bottom:7%;width:min(420px,96%);display:flex;flex-direction:column;gap:12px;background:#081216ef;backdrop-filter:blur(14px);border:1px solid #ffdaa63b;border-radius:18px;padding:22px;overflow:auto}
       .cf-notes header{display:flex;align-items:center;justify-content:space-between;font-size:19px}.cf-notes p{line-height:1.7;max-height:20%;overflow:auto}
       .cf-notes textarea{flex:1;min-height:90px;background:#ffffff08;padding:14px;line-height:2;border-radius:10px;resize:none}

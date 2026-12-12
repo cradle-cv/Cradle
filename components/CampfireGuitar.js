@@ -97,7 +97,7 @@ function createVoice() {
   }
   V.play = (note, vel, when) => {
     const t = when ?? Tone.now()
-    if (V.sampler && V.sampler.loaded) { try { V.sampler.triggerAttackRelease(note, 3, t, vel) } catch (e) {} return }
+    if (V.sampler && V.sampler.loaded) { try { V.sampler.triggerAttackRelease(note, 3, t, vel); return } catch (e) { /* fall through to synthesized note */ } }
     const f = Tone.Frequency(note).toFrequency()
     const src = new Tone.ToneBufferSource(V.ks(f, 2.4)).connect(bus); active.add(src); src.onended = () => {active.delete(src);src.dispose()}; src.start(t, 0, undefined, vel * 0.9)
   }
@@ -186,8 +186,8 @@ function LiveFire(){
     `}</style></>
 }
 
-export default function CampfireGuitar({ practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
-  const listener=useRef(null), api=useRef(null)
+export default function CampfireGuitar({ api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+
   const hand = useRef(null)
   const padRef = useRef(null)
   const canvasRef = useRef(null)
@@ -218,6 +218,7 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
 
   const [shift,setShift]=useState(false)
   const group=bank(groupIdx,shift)
+  useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift])
   const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set()})
   const selectBank=useCallback((index,extended)=>{
     const state=keys.current
@@ -256,10 +257,10 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
   }, [practice,onChordPlayed])
 
   // 拨响第 s 根弦（0 = 最低的 E 弦）
-  const pluck = useCallback((s, vel = 0.6, delay = 0) => {
+  const pluck = useCallback((s, vel = 0.6, delay = 0, override) => {
     const v = voiceRef.current
     const c = CHORD_LIB[chordRef.current]; if (!c) return
-    const note = melody.current?.s===s ? melody.current.pitch : c.notes[s]
+    const note = melody.current?.s===s ? melody.current.pitch : (override ?? c.notes[s])
     strings.current[s] = { t0: performance.now() / 1000 + delay, amp: note ? 0.6 + vel * 0.8 : 0.25 }
     if(hand.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       const node=hand.current
@@ -283,7 +284,7 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
   }, [ensureAudio, pluck])
 
   const silence=useCallback(()=>{
-    listener.current?.('X',chordRef.current)
+    listener.current?.('9',chordRef.current)
     const v=voiceRef.current
     if(v){
       v.stopped=true
@@ -295,14 +296,18 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
   },[])
   const single=useCallback(i=>{
     const notes=CHORD_LIB[chordRef.current].notes
-    const s=stringIndex(i,notes,melody.current?.s)
+    const dropD=notes[0]==null&&notes[1]==null&&notes[2]==='D3'
+    const s=dropD?i:stringIndex(i,notes,melody.current?.s)
+    const pitch=dropD?['D2','A2'][i]:undefined
     listener.current?.(String(i),chordRef.current)
-    if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74)
-    else ensureAudio().then(()=>pluck(s,.74))
+    if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74,0,pitch)
+    else ensureAudio().then(()=>pluck(s,.74,0,pitch))
   },[pluck,melody])
   useEffect(()=>{
     api.current={
-      async prepare(name){
+      audio:ensureAudio,
+      async prepare(name,keepBank){
+        if(keepBank){setChord(name);return !!(await ensureAudio())}
         keys.current.held.clear()
         keys.current.shifts.clear()
         selectBank(0,false)
@@ -317,12 +322,12 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
         gain.gain.exponentialRampToValueAtTime(.0001,t+.047)
         tone.connect(gain);gain.connect(ctx.destination);tone.start(t);tone.stop(t+.05)
       },
-      play({chord,action}){
+      play({chord,action},keepBank){
         if(action==='.')return
         const extended=extensions.live.includes(chord)
-        if(keys.current.shift!==extended)selectBank(0,extended)
+        if(!keepBank&&keys.current.shift!==extended)selectBank(0,extended)
         setChord(chord)
-        if(action==='X')silence()
+        if(action==='9')silence()
         else if(action==='7')strum('up')
         else if(action==='6'||action==='L')strum('down')
         else single(+action)
@@ -439,6 +444,7 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
   useEffect(() => {
     const state=keys.current
     const {held,shifts}=state
+    const aliases=['KeyN','KeyJ','KeyK','KeyL','Semicolon','Quote']
     const up=e=>{
       held.delete(e.code)
       if(shifts.delete(e.code)&&!shifts.size)selectBank(state.index,false)
@@ -458,10 +464,12 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
         return
       }
       if(k==='Space'&&a?.closest?.('audio'))return
-      if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-7])$/.test(k))return
+      const alt=aliases.indexOf(k)
+      if(alt<0&&!/^(Key[WASDQZCEX]|Space|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
-      if(k==='KeyX')return silence()
+      if(k==='KeyX'||k==='Numpad9'||k==='Digit9')return silence()
+      if(alt>=0)return single(alt)
       if(k==='Space'||/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bankKeys[k]){
         const index=CHORD_GROUPS.findIndex(g=>g.id===bankKeys[k])
@@ -469,7 +477,7 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
         setChord(bank(index,state.shift).chords[0])
         return
       }
-      if(/^Key[IJKL]$/.test(k))return changeGroup('IJ'.includes(k[3])?-1:1)
+      if(k.startsWith('Bracket'))return changeGroup(k==='BracketLeft'?-1:1)
       if(/^[ND]/.test(k)){
         const i=Number(k.slice(-1))
         single(i)
@@ -570,7 +578,7 @@ export default function CampfireGuitar({ practice, onChordPlayed, melody, contro
         <button onClick={()=>strum('down')} aria-label="向下扫弦">↓ 扫弦</button>
         <button onClick={()=>strum('up')} aria-label="向上扫弦">↑ 扫弦</button>
       </div>
-      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 低音 · 1 至 5 拨弦 · 6 / 空格 ↓ · 7 ↑ · X 止音'}</div>
+      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 至 5 或 N J K L ; ’ · 6 / 空格 ↓ · 7 ↑ · 9 止音'}</div>
     </div>
   )
 }
