@@ -179,6 +179,16 @@ export default function CampfireSpace() {
       @media(max-aspect-ratio:4/5){.cf-frame{width:183vw;height:min(110vw,72dvh);left:70%;top:57%}.cf-dial{right:5%;top:10%;width:min(38vw,21dvh)}.cf-playing{left:50%;bottom:5%}}
       @media(max-height:550px){.cf-keys{display:none}.cf-playing{bottom:0;font-size:12px}.cf-title{display:none}.cf-dial{top:14%}.cf-tools{top:4px}}
       .cf-dial{right:5%;top:max(68px,11dvh)}
+      .cf-bind{margin:auto;width:min(440px,94vw);max-height:90dvh;overflow:auto;background:linear-gradient(140deg,#142022,#211910);color:#ffe8cc;padding:18px;border:1px solid #ffd59155;border-radius:18px;box-shadow:0 16px 60px #0008}
+      .cf-bind::backdrop{background:#02070899;backdrop-filter:blur(5px)}
+      .cf-bind header,.cf-bind footer,.cf-bind label{display:flex;align-items:center;justify-content:space-between}
+      .cf-bind header{font-size:19px;letter-spacing:2px}.cf-bind p{color:#dcc1a2;font-size:13px;margin:10px 0;line-height:1.6}
+      .cf-bind section{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+      .cf-bind label{padding:5px 8px;background:#ffffff09;border-radius:9px;border:1px solid transparent}
+      .cf-bind label[data-current=true]{border-color:#ffc07b99;color:#ffc07b}
+      .cf-bind select{background:#11191b;color:#ffdaab;border:1px solid #ffdcad47;border-radius:7px;width:55px;height:34px;text-align:center;cursor:pointer;font:16px monospace}
+      .cf-room .cf-bind footer button:last-child{background:#ffc589;color:#261609;border-radius:24px;padding:6px 20px}
+      @media(max-width:480px){.cf-bind{padding:12px}.cf-bind label{font-size:12px;padding:4px}.cf-bind select{width:46px}.cf-dial .cf-mini{align-self:end;gap:2px}.cf-room .cf-mini button{font-size:11px;padding:3px 5px}}
       .cf-banks{background:#0f181bd9;color:#ffe1ba;font:15px Georgia,serif;text-align:center;cursor:pointer;padding:4px 6px;border:1px solid #ffce9838;border-radius:15px}
       .cf-banks option{background:#122023;color:#ffead1}
       .cf-grip{pointer-events:none;display:flex;align-items:center;justify-content:space-evenly;width:clamp(178px,19vw,256px);margin-top:12px;padding:9px;background:linear-gradient(120deg,#131e20ed,#201911c9);border-radius:17px;border:1px solid #ffdb9947;gap:4px}
