@@ -91,6 +91,80 @@ function createVoice() {
 /* ============================================================
    组件
    ============================================================ */
+// Move the photographed flames in two passes, leaving the player and instrument still.
+function LiveFire(){
+  const ref=useRef(null)
+  useEffect(()=>{
+    const canvas=ref.current, ctx=canvas.getContext('2d')
+    if(!ctx)return
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+    const img=new Image(), layer=document.createElement('canvas')
+    const W=480,H=560
+    layer.width=W;layer.height=H
+    const buf=layer.getContext('2d')
+    if(!buf)return
+    let frame=0,last=-100,loaded=false
+    const sparks=Array.from({length:24},()=>({
+      start:Math.random(), x:12+Math.random()*270,
+      drift:Math.random()*95, duration:1.7+Math.random()*3,
+      lift:170+Math.random()*350, size:.6+Math.random()*1.6
+    }))
+    const mask=ctx.createLinearGradient(0,0,0,H)
+    mask.addColorStop(0,'transparent');mask.addColorStop(.32,'black')
+    const edge=ctx.createLinearGradient(0,0,W,0)
+    edge.addColorStop(.27,'black');edge.addColorStop(.45,'#0001');edge.addColorStop(.6,'transparent')
+    const {sin,cos}=Math
+    function draw(ms){
+      frame=requestAnimationFrame(draw)
+      if(ms-last<32)return
+      last=ms
+      const t=ms*.001
+      // A column's base stays anchored; its tip rises and falls independently.
+      buf.clearRect(0,0,W,H)
+      for(let x=0;x<W;x+=3){
+        const rise=(37*sin(t*5.1+x*.031)+23*cos(t*8.2-x*.05)+18*sin(t*3.5+x*.009))*Math.max(0,1-x/400)
+        buf.drawImage(img,x,img.height-H,3,H,x,-rise,3,H+rise)
+      }
+      ctx.clearRect(0,0,W,H)
+      for(let y=0;y<H;y+=2){
+        const dx=(H-y)/H*(25*sin(t*4.8+y*.015)+12*cos(t*7.7+y*.028)+15*sin(t*2.4))
+        ctx.drawImage(layer,0,y,W,2,dx,y,W,2)
+        if(dx>0)ctx.drawImage(layer,0,y,1,2,0,y,dx+1,2)
+      }
+      ctx.globalCompositeOperation='destination-in'
+      ctx.fillStyle=mask;ctx.fillRect(0,0,W,H)
+      ctx.fillStyle=edge;ctx.fillRect(0,0,W,H)
+      ctx.globalCompositeOperation='source-over'
+      ctx.shadowColor='#ff6200';ctx.shadowBlur=7
+      for(const p of sparks){
+        const u=(t/p.duration+p.start)%1
+        ctx.globalAlpha=.85*sin(Math.PI*u)*( .8+.2*sin(12*t+p.x))
+        ctx.fillStyle='#ffbf6b'
+        ctx.beginPath()
+        ctx.ellipse(p.x+u*p.drift+12*sin(t*3+p.x+u*5),H-24-u*p.lift,p.size*.68,p.size*1.9,.35,0,Math.PI*2)
+        ctx.fill()
+      }
+      ctx.globalAlpha=1;ctx.shadowBlur=0
+    }
+    function sync(){
+      cancelAnimationFrame(frame)
+      if(reduced.matches)ctx.clearRect(0,0,W,H)
+      else if(loaded&&!document.hidden)frame=requestAnimationFrame(draw)
+    }
+    img.onload=()=>{loaded=true;sync()}
+    img.src='/campfire-dusk.webp'
+    reduced.addEventListener('change',sync)
+    document.addEventListener('visibilitychange',sync)
+    return ()=>{img.onload=null;cancelAnimationFrame(frame);reduced.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)}
+  },[])
+  return <><canvas ref={ref} className="cf-fire" width="480" height="560" aria-hidden="true"/>
+    <style>{`
+      .cf-fire{position:absolute;bottom:0;left:0;width:28.708%;height:59.51%;pointer-events:none}
+      @media(max-aspect-ratio:6/5){.cf-fire{left:7.8%;mix-blend-mode:screen;opacity:.85}}
+      @media(max-aspect-ratio:4/5){.cf-fire{left:11.75%;width:23%;height:48%}}
+    `}</style></>
+}
+
 export default function CampfireGuitar({ onChordPlayed, showFingering = false, disabled = false }) {
   const hand = useRef(null)
   const padRef = useRef(null)
@@ -312,7 +386,7 @@ export default function CampfireGuitar({ onChordPlayed, showFingering = false, d
 
   return (
     <div className="cf-stage">
-      <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><div className="cf-light"/></div>
+      <div className="cf-frame"><div className="cf-photo" aria-hidden="true"><div className="cf-hand" ref={hand}/><LiveFire/><div className="cf-light"/></div>
             <div className="cf-pad" ref={padRef} style={{cursor:horizontal?'ew-resize':'ns-resize'}}
         onPointerDown={onPadDown} onPointerMove={onPadMove} onPointerUp={onPadUp} onPointerCancel={onPadUp}
         aria-label="琴弦区：上下划过琴弦弹奏，慢划拨弦，快划扫弦，轻点单根弦">
