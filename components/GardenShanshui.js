@@ -1,9 +1,10 @@
 'use client'
 // 目标路径：components/GardenShanshui.js
-// 驻地 · 后院花园 · 心象山水：写下一句话，驻地把它读成一幅会呼吸的水墨长卷，题诗、盖印、弹一段琴。
+// 驻地 · 后院花园 · 后庭万象：写下一句话，驻地把它读成一幅会呼吸的水墨长卷，题诗、盖印、弹一段琴。
 // 画面全部实时计算（lib/shanshuiEngine.js），构思走智谱 GLM（/api/residency/xinxiang），连不上时用本地理解。
 
 import { useEffect, useRef, useState } from 'react'
+import GardenCity from './GardenCity'
 import Link from 'next/link'
 import {
   createShanshui, normalizeScene, localInterpret, ganzhi,
@@ -20,6 +21,53 @@ const PRESETS = [
 ]
 
 const CSS = `
+.rsx .garden-mode{display:flex;align-items:center;gap:16px;flex:none}
+.rsx .garden-mode button{font:inherit;font-size:15px;letter-spacing:.15em;padding:3px 1px;background:none;border:0;border-bottom:2px solid transparent;color:#605c51;cursor:pointer}
+.rsx .garden-mode button[aria-pressed=true]{color:#8e3226;border-color:currentColor}
+.rsx .garden-mode button:hover{color:#8e3226}
+.rsx .garden-mode button:disabled{opacity:.5;cursor:wait}
+.rsx .lake{position:absolute;inset:0;background:#28363e;color:white}
+.rsx .lake canvas{cursor:default}
+.rsx .lake-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#0c182c55,transparent 28%,transparent 53%,#111b2d66)}
+.rsx .lake-caption{position:absolute;left:6%;bottom:calc(155px + env(safe-area-inset-bottom));pointer-events:none;letter-spacing:.25em;text-shadow:0 1px 10px #0f182aaa;font-size:clamp(24px,3vw,46px);line-height:1.45}
+.rsx .lake-caption small{display:flex;align-items:center;gap:14px;font:11px/2 Georgia,serif;letter-spacing:.24em;text-transform:uppercase}
+.rsx .lake-caption small:before,.rsx .opening small:after{content:"";height:1px;width:32px;background:#e8d3a4}
+.rsx .opening,.rsx .lake-loading{position:absolute;top:45%;bottom:auto;left:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.rsx .opening{font-size:clamp(32px,5vw,68px);text-indent:.25em}
+.rsx .opening small{justify-content:center}
+.rsx .lake-expand{position:absolute;right:20px;top:16px;background:#11203155;border:1px solid #ffffff50;border-radius:20px;padding:6px 15px;color:white;font-size:13px;cursor:pointer}
+.rsx .lake-head{display:flex;align-items:center;gap:24px}
+.rsx .lake-head strong{font-size:15px;font-weight:400;letter-spacing:.12em;flex:1}
+.rsx .lake-dock{color:#25241f;padding:10px 16px;background:#f1ede2e6}
+.rsx .lake-track{height:2px;background:#413d341c}
+.rsx .lake-track i{display:block;height:100%;background:#995042;transform-origin:left;transform:scaleX(0)}
+.rsx .lake-shots{display:grid;grid-template-columns:repeat(11,1fr);gap:3px}
+.rsx .lake-shots button{color:#514c41;font:inherit;font-size:13px;background:none;border:none;cursor:pointer;padding:6px 2px;letter-spacing:.08em}
+.rsx .lake-shots button[aria-pressed=true]{color:#fffcf6;background:#353932;border-radius:2px}
+.rsx .lake-shots button:hover{box-shadow:inset 0 0 0 1px #71695777}
+.rsx.city .rsx-brand{color:white;text-shadow:0 1px 7px #10293999}
+.rsx.city .rsx-brand .eb{color:white;text-shadow:inherit}
+.rsx.city .rsx-brand h1{font-size:26px}
+.rsx.city>canvas,.rsx.city .rsx-ins,.rsx.city .rsx-hint,.rsx.city .rsx-panel{display:none}
+.rsx .lake.cinema{position:fixed;z-index:99;inset:0}
+.rsx .cinema .lake-dock{display:none}
+.rsx .cinema .lake-caption:not(.opening){bottom:8%}
+.rsx .rsx-hint{bottom:calc(182px + env(safe-area-inset-bottom))}
+.rsx .rsx-panel{bottom:calc(190px + env(safe-area-inset-bottom))}
+@media(max-width:765px){
+ .rsx .lake-head{gap:10px}.rsx .garden-mode{gap:10px}
+ .rsx .garden-mode button,.rsx .lake-head strong{font-size:13px;letter-spacing:.04em}
+ .rsx .lake-shots{grid-template-columns:repeat(4,1fr)}
+ .rsx .lake-dock{padding:8px}.rsx .lake-shots button{font-size:13px}
+ .rsx .lake-caption:not(.opening){bottom:calc(196px + env(safe-area-inset-bottom))}
+ .rsx .lake-caption small{font-size:9px}
+ .rsx .cinema .lake-caption:not(.opening){bottom:8%}
+}
+
+.rsx .lake-shots button{white-space:nowrap}
+@media(max-width:765px){.rsx .lake-shots button:first-child{grid-column:span 2}}
+@media(max-height:550px){.rsx.city{min-height:0}.rsx.city .rsx-brand{display:none}.rsx .lake-caption:not(.opening){bottom:130px}.rsx .cinema .lake-caption:not(.opening){bottom:6%}.rsx .lake-dock{bottom:4px;gap:4px;padding:6px}.rsx .lake-shots{display:flex;overflow-x:auto}.rsx .lake-shots button{padding:4px 9px}}
+
 .rsx{position:relative;height:100svh;min-height:520px;overflow:hidden;background:#E8E3D5;color:#1B1A18;font-family:"Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC",serif}
 .rsx canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:crosshair}
 .rsx-brush{font-family:"Ma Shan Zheng","STKaiti","KaiTi","Kaiti SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC",serif}
@@ -116,6 +164,7 @@ export default function GardenShanshui() {
   const askRef = useRef(null)
   const phaseRef = useRef(null)
 
+  const [city,setCity]=useState(false)
   const [scene, setScene] = useState(null)
   const [meta, setMeta] = useState({ text: PRESETS[0].text, source: '示例', ms: 0 })
   const [stats, setStats] = useState(null)
@@ -199,12 +248,16 @@ export default function GardenShanshui() {
     else setStatus({ text: '这个浏览器不支持网页音频。', busy: false })
   }
 
-  const night = scene?.time === 'night' && scene?.weather !== 'snow'
+  const modeSwitch=<div className="garden-mode" role="group" aria-label="后庭万象">
+    <button type="button" aria-pressed={!city} onClick={()=>setCity(false)}>心象</button>
+    <button type="button" aria-pressed={city} onClick={()=>{setPanel(false);setHint(false);setCity(true)}}>城市</button>
+  </div>
+  const night = !city && scene?.time === 'night' && scene?.weather !== 'snow'
   const ins = scene ? inscription(scene, `${ganzhi()} 驻地写意`) : null
   const chars = arr => arr.map((c, i) => <span key={i} className="ch" style={{ animationDelay: `${c.d.toFixed(2)}s` }}>{c.ch}</span>)
 
   return (
-    <section className={`rsx${night ? ' night' : ''}`} aria-label="驻地后院花园 · 心象山水">
+    <section className={`rsx${city?' city':''}${night ? ' night' : ''}`} aria-label="驻地后院花园 · 后庭万象">
       <style>{CSS}</style>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <filter id="rsx-rough" x="-10%" y="-10%" width="120%" height="120%">
@@ -217,12 +270,13 @@ export default function GardenShanshui() {
 
       <canvas ref={canvasRef} aria-label="一幅实时生成、缓缓展开的水墨山水长卷" />
 
+      {city&&<GardenCity musicOn={musicOn} toggleMusic={toggleMusic} modeSwitch={modeSwitch}/>}
       <Link href="/residency" className="rsx-back">← 驻地</Link>
 
       <header className="rsx-brand">
         <p className="eb">Cradle Residency · 后院花园</p>
-        <h1 className="rsx-brush">心象山水</h1>
-        <p className="sub">写下一句话，驻地把它画成一幅会呼吸的山水</p>
+        <h1 className="rsx-brush">后庭万象</h1>
+        {!city&&<p className="sub">写下一句话，驻地把它画成一幅会呼吸的山水</p>}
       </header>
 
       {scene && (
@@ -258,18 +312,19 @@ export default function GardenShanshui() {
             <dt>琴</dt><dd>{MOOD_CN[scene.mood]}，{MODE_CN[MOOD_MUSIC[scene.mood].m]}，每拍 {(MOOD_MUSIC[scene.mood].beat * (1.25 - scene.tempo * 0.5)).toFixed(2)} 秒</dd>
             <dt>印文</dt><dd>{scene.seal}</dd>
           </dl>
-          <p className="birth">这一幅由 <b>4</b> 层山峦、<b>{stats?.peaks ?? 0}</b> 座峰、<b>{(stats?.dots ?? 0).toLocaleString()}</b> 个米点、<b>{(stats?.strokes ?? 0).toLocaleString()}</b> 根笔毫组成，用了 <b>{Math.round(meta.ms || 0)}</b> 毫秒算出来。页面里没有一张图片、一段录音，同一句话永远得到同一幅画。</p>
+          <p className="birth">这一幅由 <b>4</b> 层山峦、<b>{stats?.peaks ?? 0}</b> 座峰、<b>{(stats?.dots ?? 0).toLocaleString()}</b> 个米点、<b>{(stats?.strokes ?? 0).toLocaleString()}</b> 根笔毫组成，用了 <b>{Math.round(meta.ms || 0)}</b> 毫秒算出来。这幅水墨没有用到图片和录音，同一句话永远得到同一幅画。</p>
         </section>
       )}
 
-      <form className="rsx-dock" onSubmit={onSubmit} autoComplete="off">
+      {!city&&<form className="rsx-dock" onSubmit={onSubmit} autoComplete="off">
+        {modeSwitch}
         <div className="r1">
           <label htmlFor="rsx-wish" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>写一句话</label>
           <input id="rsx-wish" maxLength={80} value={text} onChange={e => setText(e.target.value)} placeholder="写一句话、一种心情、一个奇想……比如：想念外婆家门前的那条河" />
           <button type="submit" className="write rsx-brush" data-busy={busy ? '1' : '0'}>{busy ? '停笔' : '落笔'}</button>
         </div>
         <div className="r2">
-          <div className="chips" role="list" aria-label="示例">
+          <div className="chips" role="list" aria-label="心象示例">
             {PRESETS.map((p, i) => <button key={p.key} type="button" role="listitem" className="rsx-chip" aria-current={preset === i} title={p.text} onClick={() => choosePreset(i)}>{p.key}</button>)}
           </div>
           <div className="tools">
@@ -278,7 +333,7 @@ export default function GardenShanshui() {
           </div>
         </div>
         <p className="rsx-status" aria-live="polite">{status.busy && <span className="drop" />}<span>{status.text}</span></p>
-      </form>
+      </form>}
     </section>
   )
 }

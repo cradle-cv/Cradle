@@ -15,7 +15,7 @@ const ZONES = [
   { id: 'desk', name: '书桌', subtitle: '雨天玻璃 · 文字创作', href: '/residency/rain', requireLevel: 0 },
   { id: 'sofa', name: '客厅沙发', subtitle: '篝火 · 吉他和弦', href: '/residency/campfire', requireLevel: 2 },
   { id: 'cushion', name: '休闲区蒲团', subtitle: '冥想 · 绘画创作', href: '/residency/canvas', requireLevel: 3 },
-  { id: 'garden', name: '后院花园', subtitle: '心象山水 · 一句话一幅画', href: '/residency/garden', requireLevel: 0 },
+  { id: 'garden', name: '后院花园', subtitle: '后庭万象 · 心象与城市', href: '/residency/garden', requireLevel: 0 },
   { id: 'basement', name: '地下室', subtitle: '秘密进行中', href: '/residency/basement', requireLevel: 5 },
 ]
 const LEVEL_NAMES = { 1: '初见', 2: '慢识', 3: '入心', 4: '深念', 5: '夜行', 6: '长留', 7: '入帷', 8: '生根', 9: '与共' }
