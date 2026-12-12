@@ -398,7 +398,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
         return
       }
       if(k==='Space'&&a?.closest?.('audio'))return
-      if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-6])$/.test(k))return
+      if(!/^(Key[WASDQZCEXIJKL]|Space|(?:Numpad|Digit)[0-7])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
       if(k==='KeyX'){
@@ -407,7 +407,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
         strings.current.forEach(s=>s.amp=0)
         return
       }
-      if(k==='Space'||k==='Numpad6'||k==='Digit6')return void strum(k==='Space'?'down':'up')
+      if(k==='Space'||/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bankKeys[k]){
         const index=CHORD_GROUPS.findIndex(g=>g.id===bankKeys[k])
         selectBank(index,state.shift)
@@ -514,7 +514,7 @@ export default function CampfireGuitar({ onChordPlayed, melody, controls, showFi
         <button onClick={()=>strum('down')} aria-label="向下扫弦">↓ 扫弦</button>
         <button onClick={()=>strum('up')} aria-label="向上扫弦">↑ 扫弦</button>
       </div>
-      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 低音 · 1 至 5 拨弦 · 6 ↑ 空格 ↓ · X 止音'}</div>
+      <div className="cf-keys">{pad?'左摇杆选和弦　右摇杆拨弦　L1 / R1 换组':'WASD 八向 · Q E Z C 换组 · 按住 Shift 扩展　｜　0 低音 · 1 至 5 拨弦 · 6 / 空格 ↓ · 7 ↑ · X 止音'}</div>
     </div>
   )
 }
