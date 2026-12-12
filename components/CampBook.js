@@ -37,10 +37,42 @@ function Originals({row,bar}){
  return <><div className="cf-line"><button onClick={()=>resize(zoom===200?100:zoom+50)}>{zoom}%</button><button onClick={()=>roll((speed+1)%4)}>{speed?'滚谱 '+speed:'自动滚谱'}</button></div>
  <div className="cf-paper" ref={box}>{urls.map((u,i)=><img key={u} src={u} alt={'第 '+(i+1)+' 页'} style={{maxWidth:'none',width:zoom+'%'}}/>)}</div></>
 }
+// Syllables aligned to printed bars in the supplied three-page arrangement.
+const verse=[
+ ['三月的 烟雨飘 摇的 南方','你坐 在你 空空的 米店','你 一手拿着 苹果一手 拿着 命运','在寻找 自己的 香'],
+ ['窗外的 人们匆 匆忙 忙','把眼 光丢 在潮湿 的路上','你 的舞步划 过空的 房 间','时光就 变成了 烟']
+]
+const refrain=['爱人 你可感到 明天已 经来 临','码头 上停着 我们的 船','我会洗 干净头发 爬上 桅杆','撑起 我们葡萄枝 嫩叶般的 家']
+function words(step){
+ const {bar,part}=step
+ const n=bar>=83?bar-66:bar
+ const repeated=part.startsWith('反复')
+ if(bar<=16||bar>=50&&bar<=82)return {label:bar<=16?'前奏':'间奏',next:verse[0][0].replaceAll(' ','')}
+ if(bar>=116)return {label:'尾奏',next:''}
+ if(n===32)return {label:'反复 · 第二遍',next:verse[1][0].replaceAll(' ','')}
+ const chorus=n>=33
+ const lines=chorus?refrain:verse[Number(repeated)]
+ const starts=chorus?[33,37,42,45]:[17,20,24,29]
+ const j=starts.findLastIndex(b=>b<=n)
+ const line=lines[j].split(' ')
+ const index=Math.min(n-starts[j],line.length-1)
+ if(index===0&&j>0&&starts[j-1]+lines[j-1].split(' ').length>n)line.unshift(lines[j-1].split(' ').at(-1)+'　')
+ const next=lines[j+1]||(chorus?(bar<83?'间奏':'尾奏'):repeated?refrain[0]:verse[1][0])
+ return {line,index,join:line[0].endsWith('　'),next:next.replaceAll(' ','')}
+}
+function Lyrics({step,size}){
+ const {line,index,next,label,join}=words(step)
+ return <div aria-label="随谱歌词" style={{textAlign:'center',padding:'6px 0',fontSize:Math.max(17,Math.min(32,size*.8)),lineHeight:1.5,color:'#ffefda',background:'#0e1519a6',borderRadius:10}}>
+   <div>{line?line.map((v,k)=><span key={k} style={k===index||join&&k===1?{color:'#ffc075',fontWeight:700,textDecoration:'underline',textUnderlineOffset:4}:undefined}>{v}</span>):label}</div>
+   {next&&<div style={{fontSize:'.76em',color:'#d1c6b5'}}>{next}</div>}
+ </div>
+}
 function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
  const song=useMemo(()=>parse(row.chart,row.layout),[row])
  const {steps,keys}=song
  const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):null,[steps,row.chart])
+ const strict=useRef(false)
+ const [drill,setDrill]=useState(false)
  const cursor=useRef({at:0,held:[]})
  const [hint,say]=useState('')
  function guide(){
@@ -73,6 +105,17 @@ function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
        const hit=good&&strings.length===1&&todo.includes(strings[0])
        api.current?.light(strings,hit);mark(hit)
        clearTimeout(fade);fade=setTimeout(()=>mark(null),420)
+       if(!strict.current){
+         const sweep=a==='6'||a==='7'
+         const note=hit||sweep&&good
+         if(sweep){api.current?.light(strings,good);mark(good)}
+         say(note?'':!good?'和弦提示：'+step.c:'弦序提示：'+todo.map(k=>6-k).join('+')+' 弦')
+         if(!sweep&&hit&&todo.length>1)cursor.current={at,held:[...held,strings[0]]}
+         else if(!sweep&&at+1<cols.length)cursor.current={at:at+1,held:[]}
+         else {pos.current=(pos.current+1)%steps.length;show(pos.current);cursor.current={at:0,held:[]}}
+         guide()
+         return
+       }
        if(!hit){say(!good?'请换到 '+step.c:'请拨 '+todo.map(k=>6-k).join('+')+' 弦');return}
        say('')
        if(todo.length>1)cursor.current={at,held:[...held,strings[0]]}
@@ -112,15 +155,22 @@ function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
    {row.files.length>0&&s&&<button onClick={()=>view(!original)}>{original?'随谱':'原谱'}</button>}</div>
    {err&&<p>{err}</p>}
    {s&&<>
+    {tab&&<div className="cf-line">
+      {[false,true].map(v=><button key={String(v)} aria-pressed={v===drill} className={v===drill?'cb-gold':''} onClick={()=>{strict.current=v;setDrill(v);seek(pos.current)}}>{v?'逐音练习':'连续弹唱'}</button>)}
+      <button onClick={()=>seek(steps.findIndex(v=>v.bar===17))}>从主歌开始</button>
+    </div>}
     <div className="cf-line">
     {section.length>1&&<select aria-label="选择段落" value={section.filter(n=>n<=i).at(-1)} onChange={e=>{seek(+e.target.value);e.target.blur()}}>{section.map(n=><option key={n} value={n}>{steps[n].part||'起始'}</option>)}</select>}
     <small>{meta(row.chart,'time')}　{song.capo?'夹 '+song.capo+' 品　':''}{s.bar} / {steps.at(-1).bar} 小节</small></div>
+    <div className={tab?'cb-follow':undefined}>
+    {tab&&<Lyrics step={s} size={size}/>}
     <div className="cb-run" style={{'--note':size+'px'}}><button aria-label="上一步" onClick={()=>seek(i-1)}>‹</button>
     {steps.slice(from,from+4).map(({c,bar},k)=>{
      const page=Math.floor(keys.indexOf(c)/8)
      return <button key={k} aria-pressed={i===from+k} onClick={()=>seek(from+k)}><small>{bar}</small>{c}<small>{page?'X'+(page>1?page:'')+' · ':''}{song.shortcut(c)}</small></button>
     })}<button aria-label="下一步" onClick={()=>seek(i+1)}>›</button></div>
-    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　同列一起拨 · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
+    </div>
+    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　{drill?'同列一起拨':'扫弦到下一和弦'} · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
    </>}
    {row.files.length>0&&<Originals row={row} bar={original?null:s?.bar}/>}
    {row.chart&&(!row.ricePages||original)&&<pre className="cf-paper" style={{fontSize:Math.max(15,size*.6),lineHeight:1.7}}>{row.chart}</pre>}

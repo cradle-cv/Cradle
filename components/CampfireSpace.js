@@ -213,6 +213,10 @@ export default function CampfireSpace() {
       .cb-row button:last-child{font-size:12px;color:#e6b5a5}
       .cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px}
       .cb-grid label{display:flex;align-items:center;justify-content:space-between;gap:3px;color:#ffca85}
+      .cf-room .cf-score:has(.cb-follow){max-height:76dvh}
+      .cb-follow{position:sticky;top:0;z-index:1;background:#131b1cf7;border-radius:10px}
+      @media(max-aspect-ratio:4/5){.cf-room .cf-score:has(.cb-follow){max-height:32dvh}.cb-follow{position:static}}
+      @media(max-height:500px){.cb-follow{position:static}}
       .cb-grid select{width:65px}.cb-run{overflow:auto;align-items:stretch}
       .cf-room .cb-run button{flex:1;font:var(--note) Georgia,serif;border-radius:9px;padding:3px}
       .cf-room .cb-run button[aria-pressed=true]{background:#ffc6791c;box-shadow:inset 0 0 0 1px #ffbe8080}
