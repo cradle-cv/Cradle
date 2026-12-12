@@ -56,6 +56,52 @@ function beacon(hue){
 function light(c,img,x,y,r,aspect=1){
  c.drawImage(img,x-r,y-r*aspect,2*r,2*r*aspect)
 }
+// A fan of soft rays and two streams of charged dust, lit from the core.
+function shafts(){
+ const el=canvas(768,768),ctx=el.getContext('2d'),rand=random(55)
+ ctx.translate(384,384);ctx.globalCompositeOperation='lighter'
+ for(let i=0;i<82;i++){
+  const a=rand()*tau,len=130+rand()*248
+  ctx.save();ctx.rotate(a)
+  const width=.008+rand()**2*.17
+  const g=ctx.createLinearGradient(0,0,len,0)
+  g.addColorStop(0,'#fff4df00');g.addColorStop(.22,i%3?'#ffb27f30':'#8fdcff40')
+  g.addColorStop(1,'#ab78ff00')
+  ctx.fillStyle=g
+  for(let j=1;j<6;j++){
+   const spread=width*j*.2
+   ctx.globalAlpha=.18*(1+.9*cos(a*2))
+   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(len,spread*len);ctx.lineTo(len,-spread*len);ctx.fill()
+  }
+  ctx.restore()
+ }
+ return el
+}
+function streams(c,lights,t,r){
+ for(let k=0;k<3;k++){
+  const sign=k===1?-1:1
+  const phase=t*(.87+k*.18)+k*2.1
+  const path=f=>{
+   const a=phase-f*1.25
+   const d=r*(.62+.19*k+.11*sin(t*.89+k))*(1-.32*f)
+   return [d*cos(a)*sign,d*.52*sin(a)+r*.075*sin(3*a-t)]
+  }
+  const [x,y]=path(0)
+  const color=['#ffcf8d','#80eaff','#ffafed'][k]
+  c.save()
+  for(let j=0;j<36;j++){
+   const f=j/36,[u,v]=path(f),[u2,v2]=path((j+1)/36)
+   c.globalAlpha=(1-f)**2*.85
+   c.strokeStyle=color;c.lineWidth=1.1+2*(1-f);c.lineCap='round'
+   c.beginPath();c.moveTo(u,v);c.lineTo(u2,v2);c.stroke()
+   if(j%2===0)light(c,lights[[0,2,1][k]],u,v,r*.098*(1-f))
+  }
+  c.globalAlpha=.95
+  light(c,lights[[0,2,1][k]],x,y,r*.18)
+  light(c,lights[0],x,y,r*.23,.036)
+  c.restore()
+ }
+}
 function sky(){
  const el=canvas(1800,1100),c=el.getContext('2d'),rand=random(71)
  c.fillStyle='#030310';c.fillRect(0,0,1800,1100)
@@ -185,13 +231,13 @@ export function fly(canvasEl,state,choose){
    shimmer:1.1+rand()*2.7,size:3+rand()**6*22}
  })
  const maps=new Map(),pointers=new Map()
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const rays=shafts(),initialReduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  let w,h,yaw=-.28,pitch=.72,dist=85,zoom=85,hits=[],raf,last=0,previous='',drag=false
  let time=0;let center=[0,0,0],goal=center,hover='',spin=0,focus=0
- function resize(){w=canvasEl.clientWidth;h=canvasEl.clientHeight;const d=Math.min(devicePixelRatio,1.8);canvasEl.width=w*d;canvasEl.height=h*d;c.setTransform(d,0,0,d,0,0);previous=''}
+ function resize(){w=canvasEl.clientWidth;h=canvasEl.clientHeight;const d=Math.min(devicePixelRatio,1.5,Math.max(1,Math.sqrt(2400000/(w*h))));canvasEl.width=w*d;canvasEl.height=h*d;c.setTransform(d,0,0,d,0,0);previous=''}
  const ro=new ResizeObserver(resize);ro.observe(canvasEl);resize()
  const pos=i=>{
-  const phase=time*(.048+.059/(i+1))
+  const phase=time*(.062+.059/(i+1))
   if(!i)return [cos(phase+2.1)*7,1.2,sin(phase+2.1)*7]
   const f=i<=12?.4+(i-1)*.041:.36+((i*.618)%1)*.56
   const a=phase+i*tau/5+3.75*f+.08*sin(f*14+i%5)
@@ -199,7 +245,8 @@ export function fly(canvasEl,state,choose){
  }
  function draw(ms){
   raf=requestAnimationFrame(draw);if(ms-last<30||!w||!h)return
-  const dt=Math.min(.1,(ms-last)/1000);last=ms
+  const reduced=state.current.motion==null?initialReduced:!state.current.motion
+  const dt=last&&ms-last<1000?Math.min(.35,(ms-last)/1000):0;last=ms
   if(!reduced)time+=dt
   const {list,selected,editing}=state.current,ix=list.findIndex(p=>p.id===selected),key=selected+':'+editing+':'+ix
   if(previous!==key){
@@ -231,14 +278,25 @@ export function fly(canvasEl,state,choose){
   c.translate(sunX,sunY);c.rotate(tilt)
   c.scale(1,sp*(1-focus)+.28*focus)
   for(let k=0;k<2;k++){
-   c.save();c.rotate(yaw+t*(k?-.037:.054)+k*1.3)
+   c.save();c.rotate(yaw+t*(k?-.068:.096)+k*1.3)
    const size=radius*(k?1.62:1.16)*(1+.04*sin(t*.58+k*4))
-   c.globalAlpha=(.81+.08*sin(t*.8+k*3))*(1-focus*.45)
+   c.globalAlpha=(.68+.16*sin(t*1.34+k*3))*(1-focus*.45)
    light(c,k?mist:dust,0,0,size);c.restore()
   }
   c.restore()
   c.save();c.globalCompositeOperation='lighter'
-  const pulse=1+.13*sin(t*1.6)+.04*sin(t*3.7)
+  const pulse=1+.28*sin(t*2.35)+.065*sin(t*4)
+  const reach=Math.min(w,h)
+  c.save();c.translate(sunX,sunY)
+  c.rotate(t*.4-.52)
+  c.globalAlpha= .54+.18*sin(t*2.35)
+  light(c,rays,0,0,reach*(.74+.13*sin(t*2.35)))
+  c.rotate(-t*.72+.8)
+  light(c,rays,0,0,reach*.6,.56)
+  c.restore()
+  c.save();c.translate(sunX,sunY);c.rotate(tilt)
+  streams(c,lights,t,reach*(.43+.1*focus))
+  c.restore()
   for(const s of sparks){
    const a=s.phase+t*s.speed+yaw
    const xx=cos(a)*s.d*radius,yy=sin(a)*s.d*radius*sp+radius*s.lift*cos(a*2+s.phase)
@@ -247,15 +305,15 @@ export function fly(canvasEl,state,choose){
    c.globalAlpha=(.58+.4*sin(s.phase*19+t*s.shimmer))*(1-focus*.53)
    light(c,lights[s.color],x,y,s.size*(1+.34*sin(a)))
   }
-  c.globalAlpha=.63-focus*.34
+  c.globalAlpha=(.54-focus*.22)*(.76+.24*sin(t*2.35))
   const halo=Math.min(w,h)*.33*pulse
   light(c,lights[0],sunX,sunY,halo*1.55)
   light(c,lights[1],sunX,sunY,halo*.59)
   light(c,lights[0],sunX,sunY,halo*.24)
-  light(c,lights[0],sunX,sunY,halo*1.7,.018)
+  light(c,lights[0],sunX,sunY,halo*2.15,.025)
   light(c,lights[1],sunX,sunY,halo*.62,.075)
   for(let k=0;k<3;k++){
-   const phase=(t*.14+k*.367)%1
+   const phase=(t*.20+k*.367)%1
    if(phase>.34||reduced)continue
    const f=phase/.34
    c.globalAlpha=sin(f*Math.PI)*.9
@@ -273,10 +331,10 @@ export function fly(canvasEl,state,choose){
    const id=[p.seed,p.hue,p.terrain].join(':')
    if(!maps.has(id)){if(maps.size>=40)maps.delete(maps.keys().next().value);maps.set(id,surface(p))}
    c.save();c.globalAlpha=i===ix?1:1-focus;c.translate(x,y);glow(c,0,0,r*2.6,p.hue,.25)
-   const angle=Math.atan2(sunY-y,sunX-x)+focus*.65*sin(t*.39)
+   const angle=Math.atan2(sunY-y,sunX-x)+(.29+.54*focus)*sin(t*1.05+i)
    globe(c,p,maps.get(id),r,t*1.65+spin,angle,t)
    c.globalCompositeOperation='lighter'
-   light(c,lights[0],r*cos(angle),r*sin(angle),r*(.8+.2*sin(t*1.5+i)))
+   light(c,lights[0],r*cos(angle),r*sin(angle),r*(1+.48*sin(t*2.35+i)))
    ;c.restore()
    if(ix<0||i===ix)hits.push({id:p.id,x,y,r:Math.max(19,r*1.25)})
    if(ix<0&&hover===p.id){c.textAlign='center';c.font='13px Georgia,serif';c.fillStyle=i?'#e0ecf6':'#ffdc99';c.shadowBlur=5;c.shadowColor='#000';c.fillText(p.name,x,y+r+19,110);c.shadowBlur=0}

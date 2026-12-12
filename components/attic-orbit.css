@@ -41,3 +41,5 @@
 .ao aside{background:#100e23db;border-color:#e2c8ff30}
 @media(max-width:740px) and (min-height:511px){.ao header{max-width:86%}}
 @media(max-width:480px),(max-height:510px){.ao footer button{height:42px;width:42px;font-size:12px}.ao footer{bottom:max(12px,env(safe-area-inset-bottom))}}
+
+@media(max-width:480px){.ao-top{gap:2px;right:8px;top:17px}.ao-top button,.ao-top a{padding:9px 6px;font-size:12px}.ao-top button:first-child{color:#ffe3bc}}

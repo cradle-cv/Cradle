@@ -14,8 +14,20 @@ const wild=['青梧','落日港','薄冰','余烬','鲸背','暮砂','雾川','�
 export default function AtticOrbit(){
  const canvas=useRef(),state=useRef(),sound=useRef(),generation=useRef(0)
  const [mine,setMine]=useState(initial),[neighbors,setNeighbors]=useState([]),[draft,D]=useState(null),[selected,S]=useState(''),[panel,P]=useState(false),[access,A]=useState(0),[msg,M]=useState(''),[busy,B]=useState(false),[music,U]=useState(false)
+ const [motion,setMotion]=useState(null)
+ useEffect(()=>{
+  const query=matchMedia('(prefers-reduced-motion: reduce)')
+  let saved
+  try{saved=localStorage.getItem('attic-light-motion')}catch{}
+  setMotion(saved===null||saved===undefined?!query.matches:saved==='on')
+ },[])
+ function toggleMotion(){
+  const next=!motion
+  setMotion(next)
+  try{localStorage.setItem('attic-light-motion',next?'on':'off')}catch{}
+ }
  const list=[draft||mine,...wild,...neighbors],index=list.findIndex(p=>p.id===selected),planet=list[index]
- state.current={list,selected,editing:!!draft}
+ state.current={list,selected,editing:!!draft,motion}
  useEffect(()=>fly(canvas.current,state,id=>{S(id);P(false);M('')}),[])
  useEffect(()=>{
   let user
@@ -49,7 +61,7 @@ export default function AtticOrbit(){
  return <main className="ao">
  <canvas ref={canvas} aria-label="三维星图，拖动旋转、滚轮或双指缩放，点选星球飞近"/>
  <ResidencyExitButton theme="dark"/>
- <div className="ao-top"><button onClick={async()=>{if(music)sound.current.pause();else try{sound.current.volume=.32;await sound.current.play()}catch{M('音乐暂时不可用');return}U(!music)}}>{music?'关闭音乐':'♫ 音乐'}</button><a href="/residency/attic/lanterns">旧天灯 ↗</a></div>
+ <div className="ao-top"><button disabled={motion===null} onClick={toggleMotion}>{motion===false?'▷ 开启光影':'Ⅱ 暂停光影'}</button><button onClick={async()=>{if(music)sound.current.pause();else try{sound.current.volume=.32;await sound.current.play()}catch{M('音乐暂时不可用');return}U(!music)}}>{music?'关闭音乐':'♫ 音乐'}</button><a href="/residency/attic/lanterns">旧天灯</a></div>
  <audio ref={sound} src="/audio/attic.mp3" loop preload="none"/>
  {!draft&&<><header>
  {planet&&<><h1>{planet.name}</h1>{planet.author&&<small>{planet.author}</small>}</>}
