@@ -46,10 +46,22 @@ export const CHORD_GROUPS = [
   { id: 'D', label: 'D 调', chords: ['D', 'A', 'Bm', 'F#m', 'G', 'Em','Dsus2','Asus2'] },
   { id:'A', label:'A 调', chords:['A','B','F#m','C#m','E','Bm','D','G#m'] },
   { id: 'folk', label: '夜色', chords: ['G', 'Cadd9', 'Em7', 'Dsus4', 'Am7', 'Dsus2','Asus2','F'] },
+  {id:'power',label:'摇滚五度',chords:["C5","G5","A5","E5","F5","D5","B5","Bb5"]},
+  {id:'jazz',label:'爵士 C',chords:["Cmaj7","G7","Am7","Em7","Fmaj7","Dm7","Bm7b5","A7"]},
+  {id:'blue',label:'蓝调 A',chords:["A7","E7","F#m7","C#7","D7","Bm7","B7","G7"]},
+  {id:'E',label:'E 调',chords:["E","B7","C#m","G#m","A","F#m","D#m7b5","B"]},
+  {id:'F',label:'F 调',chords:["F","C7","Dm","Am","Bb","Gm","Em7b5","C"]},
+  {id:'swing',label:'爵士 G',chords:["Gmaj7","D7","Em7","Bm7","Cmaj7","Am7","F#m7b5","B7"]},
 ]
 
 // 每个位置的扩展和弦与基础和弦同根音。
 const extensions={
+  power:["C7","G7","Am7","Em7","Fmaj7","Dm7","Bm7","Bb7"],
+  jazz:["C","G","Am","Em","F","Dm","Bm","Am7"],
+  blue:["A","E","F#m","C#m","D","Bm","B","G"],
+  E:["Emaj7","B","C#m7","G#m7","Amaj7","F#m7","D#m","Bm7"],
+  F:["Fmaj7","C","Dm7","Am7","Bbmaj7","Gm7","Em","Cmaj7"],
+  swing:["G","D","Em","Bm","C","Am","F#m","B"],
   live:['Cmaj7','Bm7','Am7','Em7','G7','Dm7','Fmaj7','Cm7'],
   C:['Cmaj7','G7','Am7','Em7','Fmaj7','Dm7','A7','C7'],
   G:['Gmaj7','D7','Em7','Bm7','Cmaj7','Am7','E7','Dmaj7'],
@@ -186,6 +198,23 @@ function LiveFire(){
     `}</style></>
 }
 
+function ChordGrip({name,shape,shortcut}){
+  const frets=[...shape].map(f=>f==='x'?-1:Number(f))
+  const start=Math.max(1,Math.max(...frets)-3)
+  return <aside className="cf-grip" aria-label={name+' 指法 '+shape}>
+    <div><strong>{name}</strong><small>{shortcut||'谱面'}</small></div>
+    <svg viewBox="0 0 126 108" role="img" aria-label="左起六弦至一弦，圆圈为空弦，叉号不弹">
+      {[0,1,2,3,4].map(i=><path key={i} d={'M23 '+(21+i*20)+'h90'} stroke="#eac799" strokeWidth={i===0&&start===1?3:1} opacity={i===0?1:.6}/>)}
+      <text x="10" y="35" textAnchor="middle" fill="#ffdaa3" fontSize="13">{start}</text>
+      {frets.map((f,i)=><g transform={'translate('+(23+i*18)+' 0)'} key={i}>
+        <path d="M0 21v80" stroke="#ffe5bd" strokeWidth={1.6-i*.15} opacity=".77"/>
+        <text x="0" y="14" textAnchor="middle" fill={f<0?'#de9982':'#fff1da'} fontSize="14">{f<0?'×':f===0?'○':f}</text>
+        {f>0&&<circle cy={31+(f-start)*20} r="6.7" fill="#ffbc73" stroke="#fff0d0"/>}
+      </g>)}
+    </svg>
+  </aside>
+}
+
 export default function CampfireGuitar({ size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
 
   const hand = useRef(null)
@@ -287,7 +316,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     listener.current?.(dir==='up'?'7':'6',chordRef.current)
     const shape=CHORD_LIB[chordRef.current]
     // 上扫只轻触高音区，下扫从最低有效音开始。
-    const order=(dir==='down'?[0,1,2,3,4,5]:[5,4,3,2]).filter(s=>shape.notes[s])
+    const order=(/^[A-G][#b]?5$/.test(chordRef.current) && dir==='up'?[5,4,3,2,1,0]:dir==='down'?[0,1,2,3,4,5]:[5,4,3,2]).filter(s=>shape.notes[s])
     const strength=dir==='up'?vel*.72:vel
     if(!voiceRef.current||Tone.getContext().state!=='running')await ensureAudio()
     order.forEach((s,i)=>pluck(s,clamp(strength*(1-i*.045),.2,1),i*(dir==='up'?.012:.016)))
@@ -599,19 +628,21 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
             )
           })}
           <circle cx="100" cy="100" r="40" fill="rgba(7,15,19,0.5)" stroke="rgba(255,170,90,0.2)" />
-          <text x="100" y={showFingering ? 94 : 100} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
-          {showFingering && cur && <text x="100" y="114" textAnchor="middle" fontFamily="monospace" fontSize="8.5" letterSpacing="1" fill="rgba(255,241,217,0.91)">{cur.shape}</text>}
+          <text x="100" y="100" textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
         </svg>
         <div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,231,199,0.92)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
           <button type="button" onClick={() => changeGroup(-1)} aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
-          <span style={{ minWidth: 44, textAlign: 'center', color: 'rgba(255,220,170,0.75)' }}>{group.label}</span>
+          <select className="cf-banks" aria-label="选择和弦组" value={groupIdx} onChange={e=>{selectBank(Number(e.target.value),keys.current.shift);e.target.blur()}}>
+            {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{g.label}{shift?' ＋':''}</option>)}
+          </select>
           <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
         </div>
         <div className="cf-mini">
           <button aria-pressed={locked} title="R 切换扩展和弦" onClick={toggleExtension}>{locked?'扩展已锁定':shift?'临时扩展':'扩展和弦'} · R</button>
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
-        {help&&<div className="cf-help">WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
+        {showFingering&&cur&&!help&&<ChordGrip name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
+        {help&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>
 
       <div className="cf-playing">

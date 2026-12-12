@@ -36,7 +36,7 @@ export default function CampfireSpace() {
   const [saved, setSaved] = useState(null)
 
   const [chordSequence, setChordSequence] = useState([])
-  const [showFingering, setShowFingering] = useState(false)
+  const [showFingering, setShowFingering] = useState(true)
   const [isPlayingMode, setIsPlayingMode] = useState(true)
 
   useEffect(() => {
@@ -178,6 +178,16 @@ export default function CampfireSpace() {
       @media(max-aspect-ratio:6/5){.cf-frame{width:154vw;height:min(91vw,84dvh);left:65%;top:49%}.cf-dial{position:fixed;right:4%;top:12%;width:min(26vw,26dvh)}.cf-title{display:none}.cf-playing,.cf-keys{bottom:3%}.cf-playing{left:50%;font-size:12px;gap:0;padding:0 5px}.cf-keys{display:none}}
       @media(max-aspect-ratio:4/5){.cf-frame{width:183vw;height:min(110vw,72dvh);left:70%;top:57%}.cf-dial{right:5%;top:10%;width:min(38vw,21dvh)}.cf-playing{left:50%;bottom:5%}}
       @media(max-height:550px){.cf-keys{display:none}.cf-playing{bottom:0;font-size:12px}.cf-title{display:none}.cf-dial{top:14%}.cf-tools{top:4px}}
+      .cf-dial{right:5%;top:max(68px,11dvh)}
+      .cf-banks{background:#0f181bd9;color:#ffe1ba;font:15px Georgia,serif;text-align:center;cursor:pointer;padding:4px 6px;border:1px solid #ffce9838;border-radius:15px}
+      .cf-banks option{background:#122023;color:#ffead1}
+      .cf-grip{pointer-events:none;display:flex;align-items:center;justify-content:space-evenly;width:clamp(178px,19vw,256px);margin-top:12px;padding:9px;background:linear-gradient(120deg,#131e20ed,#201911c9);border-radius:17px;border:1px solid #ffdb9947;gap:4px}
+      .cf-grip div{text-align:center}.cf-grip strong{display:block;font:clamp(18px,2vw,29px) Georgia,serif;color:#ffd196}
+      .cf-grip small{display:inline-block;font:14px monospace;color:#ffecd1;background:#ffe6b211;border:1px solid #ffdda53d;padding:2px 7px;border-radius:6px;margin-top:7px}
+      .cf-grip svg{width:59%;max-height:18dvh}
+      @media(max-width:800px){.cf-dial{right:3%}.cf-grip{align-self:end;width:167px;padding:5px}.cf-dial button{min-width:25px}.cf-banks{font-size:13px}}
+      @media(max-aspect-ratio:4/5){.cf-room .cf-dial{right:3%;width:min(38vw,21dvh)}.cf-grip{width:min(40vw,175px);margin-top:5px}.cf-grip strong{font-size:15px}.cf-grip small{font-size:11px}.cf-grip svg{width:55%;max-height:12dvh}}
+      @media(max-height:540px) and (orientation:landscape){.cf-dial{right:4%;top:52px;width:min(22vw,30dvh)}.cf-grip{position:absolute;right:100%;top:0;width:148px;padding:4px}.cf-grip strong{font-size:16px}.cf-grip svg{max-height:25dvh}}
       @media(prefers-reduced-motion:reduce){.cf-light{animation:none}}
     `}</style>
   </main>

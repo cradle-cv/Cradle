@@ -66,7 +66,7 @@ export default function CampRecorder({api}){
     if(r?.state==='recording'){set('wait');r.stop()}
   }
   return <>
-    <button title="只录制吉他声" disabled={phase==='wait'} onClick={phase==='live'?stop:record} style={{color:phase==='live'?'#ffa289':'#ffd0a1'}}>{phase==='live'?'■ '+clock(sec):phase==='wait'?'处理中':'● 内录'}</button>
+    <button className="cf-rec" data-phase={phase} title="只录制吉他声" disabled={phase==='wait'} onClick={phase==='live'?stop:record} >{phase==='live'?'■ '+clock(sec):phase==='wait'?'处理中':'内录'}</button>
     {(takes.length>0||error)&&phase==='idle'&&<button onClick={()=>open(!opened)} aria-expanded={opened}>录音</button>}
     {opened&&<aside className="cf-takes" aria-label="本次录音">
       <div>吉他内录　<button onClick={()=>open(false)}>收起 ×</button></div>
@@ -79,6 +79,9 @@ export default function CampRecorder({api}){
       </section>)}
     </aside>}
     <style>{`
+    .cf-room .cf-tools button.cf-rec{border-radius:24px;background:#622a21cf;color:#ffe8d0;border:1px solid #ff956970;min-height:30px;padding:3px 10px;font-weight:600;white-space:nowrap}
+    .cf-rec[data-phase=idle]::before{content:'';display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;background:#ff684e;box-shadow:0 0 8px #ff563b}
+    .cf-room .cf-tools button.cf-rec[data-phase=live]{background:#bd382d;color:white;border-color:#ffac8e;box-shadow:0 0 14px #eb4c3644}
     .cf-takes{position:fixed;right:2vw;top:65px;background:#0b1519f7;padding:14px;border:1px solid #ffdca53d;border-radius:14px;width:min(335px,95vw);max-height:52dvh;overflow:auto}
     .cf-takes section{margin-top:12px}.cf-takes a{float:right;color:#ffc181}.cf-takes audio{margin-top:5px;width:100%;height:34px}
     .cf-takes small{color:#e1cdb0}

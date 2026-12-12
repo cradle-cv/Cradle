@@ -43,7 +43,7 @@ function Roll({slots,index,piano,go,choose}){
   </svg>
 }
 function ScoreText({value,choose,size}){
-  return <pre style={{whiteSpace:'pre',font:size+'px/1.7 monospace'}}>{value.split(/(\b[A-G][#b]?(?:maj7|m7|m|7|sus[24]|add9)?\b)/g).map((s,i)=>i%2&&(voicing(s)||['Cadd9','Dsus2','Dsus4','Asus2'].includes(s))?<button className="cf-token" key={i} onClick={()=>choose(s)}>{s}</button>:s)}</pre>
+  return <pre style={{whiteSpace:'pre',font:size+'px/1.7 monospace'}}>{value.split(/(\b[A-G][#b]?(?:maj7|m7b5|m7|m|5|7|sus[24]|add9)?\b)/g).map((s,i)=>i%2&&(voicing(s)||['Cadd9','Dsus2','Dsus4','Asus2'].includes(s))?<button className="cf-token" key={i} onClick={()=>choose(s)}>{s}</button>:s)}</pre>
 }
 
 export default function CampScore({size,scale,controls,open,melody,group,api,listener}){

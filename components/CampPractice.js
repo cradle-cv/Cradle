@@ -69,9 +69,17 @@ const arrangements=[
   ['归途','I vi ii V I IV V I','0667',1,4,68,'每小节先拨低音，以轻上扫收尾。']
 ]
 function generate(group){
-  const names=degrees[group.id].map(i=>group.chords[i])
+  const names=(degrees[group.id]??[0,1,2,4,5]).map(i=>group.chords[i])
   const scale=Object.fromEntries(['I','V','vi','IV','ii'].map((k,i)=>[k,names[i]]))
   return arrangements.map(([title,form,pattern,sub,beats,bpm,tip])=>{
+    if(group.id==='power'&&group.chords[0]==='C5'&&(pattern.includes('3')||pattern.includes('4'))){
+      pattern=beats===3?'6.6967':'6.696.67'
+      tip='第一拍重扫，第二拍下扫后立即止音，收尾轻上扫。'
+    }
+    if(group.id==='blue'&&title==='归途'){
+      form='I I I I IV IV I I V IV I V'
+      tip='十二小节蓝调，突出第二拍和第四拍，最后用属七和弦接回开头。'
+    }
     const chords=form.split(' ').map(d=>scale[d])
     const steps=chords.flatMap(chord=>[...pattern].map(action=>({chord,action})))
     return {hand:2,title,tip,sub,beats,bpm,steps,chords}
