@@ -83,3 +83,27 @@ export async function remove(uid,id){
  const {pages}=await check(table().delete().eq('owner_id',uid).eq('id',id).select('pages').single())
  if(pages.length)await check(bucket.remove(pages.map((ext,i)=>uid+'/'+id+'/'+i+'.'+ext)))
 }
+
+// Six-line TAB: 1 is the top treble string. "+" marks a pinch, ":" an explicit fret.
+const rolls={C:'543543',Em:'543543',Am7:'542542',G6:'643643',Fmaj7:'432432',Am:'432432',D6:'432432',G:'643643'}
+const fills={
+ 16:'4',50:'6 4 3 6 4 2:1 2',52:'5 4 3 5 4:0 4',
+ 54:'5 4 3 5 2 2:1',55:'5+2:3 2 4 5 4 2',56:'5 4 3 2 2:0 3:2',
+ 59:'3 3:0 4 5:3 3:0 3',
+ 63:'4 4:2 4:3 4:2 4:3 3:0',64:'4+3 2 2:1 2 2:1 2:3',
+ 66:'4',67:'5+1 4 3 5 4 3',68:'5 4 3 5 1:3 1:1',
+ 69:'6+1 2:3 1 3 5 4 3',70:'5 4 3 5 2:1 2:3',
+ 71:'5+1 4 2:3 4 2 4',72:'1 4 2:3 4 2 4',73:'6+2 4 3 6 4 3',
+ 75:'4+3 3:0 3 2 2:0 3',76:'4:0+3:0 4 4:2',
+ 79:63,80:64,81:73,82:'4',115:'4',149:'4'
+}
+export const riceShapes={G6:'302000',Fmaj7:'0x321x',D6:'x00200'}
+export function riceTab({bar,c}){
+ const n=bar>=117&&bar<=148?bar-67:bar
+ let line=n===61?(c==='Fmaj7'?'5:0+3:0 3':'4 3 3:0 4:3 4'):fills[n]
+ if(typeof line==='number')line=fills[line]
+ return (line?line.split(' '):[...rolls[c]]).map(col=>col.split('+').map(token=>{
+   const [string,fret]=token.split(':')
+   return {key:6-Number(string),fret:fret==null?null:Number(fret)}
+ }))
+}

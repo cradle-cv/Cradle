@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {labels} from './campKeys'
-import {rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
+import {riceTab,riceShapes,rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
 
 function useUrls(files){
  const [urls,set]=useState([])
@@ -40,30 +40,57 @@ function Originals({row,bar}){
 function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
  const song=useMemo(()=>parse(row.chart,row.layout),[row])
  const {steps,keys}=song
+ const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):null,[steps,row.chart])
+ const cursor=useRef({at:0,held:[]})
+ const [hint,say]=useState('')
+ function guide(){
+   const {at,held}=cursor.current
+   const step=steps[pos.current]
+   if(tab)api.current?.guide?.({...step,cols:tab[pos.current],at,held})
+ }
  const pos=useRef(Math.max(0,Math.min(row.position,steps.length-1)))
  const [i,show]=useState(pos.current),[original,view]=useState(false),[ok,mark]=useState(null)
  const [err,error]=useState('')
  const s=steps[i]
  function seek(to){
    pos.current=Math.max(0,Math.min(steps.length-1,to))
+   cursor.current={at:0,held:[]};say('');guide()
    show(pos.current);mark(null)
  }
  useEffect(()=>{
    if(!active||!steps.length)return
    let fade
-   setSong({title:row.title,keys,capo:song.capo,first:steps[pos.current].c,exit:leave,jump:d=>seek(pos.current+d)})
+   guide()
+   setSong({tab:!!tab,shapes:tab?riceShapes:null,title:row.title,keys,capo:song.capo,first:steps[pos.current].c,exit:leave,jump:d=>seek(pos.current+d)})
    function check(a,name,strings){
      if(a==='L'||a==='9')return
-     const step=steps[pos.current],good=name===step.c
+     const step=steps[pos.current]
+     let good=name===step.c
+     if(tab){
+       const {at,held}=cursor.current
+       const cols=tab[pos.current],col=cols[at]
+       const todo=col.filter(n=>!held.includes(n.key)).map(n=>n.key)
+       const hit=good&&strings.length===1&&todo.includes(strings[0])
+       api.current?.light(strings,hit);mark(hit)
+       clearTimeout(fade);fade=setTimeout(()=>mark(null),420)
+       if(!hit){say(!good?'请换到 '+step.c:'请拨 '+todo.map(k=>6-k).join('+')+' 弦');return}
+       say('')
+       if(todo.length>1)cursor.current={at,held:[...held,strings[0]]}
+       else if(at+1<cols.length)cursor.current={at:at+1,held:[]}
+       else {pos.current=(pos.current+1)%steps.length;show(pos.current);cursor.current={at:0,held:[]}}
+       guide()
+       return
+     }
      api.current?.light(strings,good);mark(good)
      clearTimeout(fade);fade=setTimeout(()=>mark(null),420)
      if(good&&(a==='6'||a==='7'||a==='0')){
        pos.current=(pos.current+1)%steps.length;show(pos.current)
      }
    }
+   if(tab)check.note=(name,key)=>name===steps[pos.current].c?tab[pos.current][cursor.current.at].find(n=>n.key===key)?.fret:null
    check.freePlay=true
    listener.current=check
-   return ()=>{clearTimeout(fade);if(listener.current===check)listener.current=null;setSong(null)}
+   return ()=>{clearTimeout(fade);api.current?.guide?.(null);if(listener.current===check)listener.current=null;setSong(null)}
  },[active,song])
  useEffect(()=>{
    if(!active)return
@@ -93,7 +120,7 @@ function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
      const page=Math.floor(keys.indexOf(c)/8)
      return <button key={k} aria-pressed={i===from+k} onClick={()=>seek(from+k)}><small>{bar}</small>{c}<small>{page?'X'+(page>1?page:'')+' · ':''}{song.shortcut(c)}</small></button>
     })}<button aria-label="下一步" onClick={()=>seek(i+1)}>›</button></div>
-    <p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>
+    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　同列一起拨 · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
    </>}
    {row.files.length>0&&<Originals row={row} bar={original?null:s?.bar}/>}
    {row.chart&&(!row.ricePages||original)&&<pre className="cf-paper" style={{fontSize:Math.max(15,size*.6),lineHeight:1.7}}>{row.chart}</pre>}

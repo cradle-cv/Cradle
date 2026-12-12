@@ -6,7 +6,7 @@
 // 音色用民谣吉他采样（tonejs-instruments），采样没加载好之前用 Karplus-Strong 拨弦合成顶上，第一下就有声音。
 
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { direction, labels, voicing, bankKeys, stringIndex } from './campKeys'
+import { pitch as noteName, tuning, direction, labels, voicing, bankKeys, stringIndex } from './campKeys'
 import CampPractice from './CampPractice'
 import * as Tone from 'tone'
 
@@ -250,6 +250,31 @@ function BankEditor({bindings,current,save,close}){
   </dialog>
 }
 
+function Picking({guide,song,chord,glow}){
+ const {cols,at,held,bar,c}=guide
+ const ink=glow?.ok===false?'#ff8277':glow?.ok?'#71e3a0':'#ffd396'
+ return <aside className="cf-grip" style={{display:'block',borderColor:ink}} aria-label={'右手拨弦 · '+bar+' 小节'}>
+   <header style={{display:'flex',justifyContent:'space-between',fontSize:13,color:'#ffe3b9'}}>
+    <b>{bar} · {c}　{labels[song.keys.indexOf(c)%8]}</b>
+    <span style={{color:ink}}>{chord===c?'右手拨弦':'请换到 '+c}</span>
+   </header>
+   <svg role="img" aria-label={'弦序 '+cols.map(col=>col.map(n=>6-n.key).join('+')).join(' ')} viewBox="0 0 238 122" style={{width:'100%',maxHeight:'21dvh'}}>
+    {Array.from({length:6},(_,j)=><g key={j}>
+      <text x="5" y={19+j*12} fontSize="11" fill="#fce1b8">{j+1}</text>
+      <path d={'M22 '+(15+j*12)+'H236'} stroke="#ffdeb0" strokeOpacity=".48" strokeWidth={.6+j*.15}/>
+    </g>)}
+    <text x="3" y="97" fontSize="12" fill="#fff3d8">弦</text>
+    <text x="3" y="117" fontSize="12" fill="#ffd396">键</text>
+    {cols.map((col,i)=><g key={i} transform={'translate('+(22+210*(i+.5)/cols.length)+' 0)'} textAnchor="middle" fontFamily="monospace">
+      {i===at&&<rect y="3" x="-15" width="30" height="118" rx="7" fill={ink} fillOpacity=".18" stroke={ink}/>}
+      {col.map(({key,fret})=><text key={key} y={20+(5-key)*12} fontSize="17" fontWeight="bold" fill={i<at||i===at&&held.includes(key)?'#71e3a0':i===at?ink:'#fff8ec'} stroke="#191814" strokeWidth="2" paintOrder="stroke">{fret??'×'}</text>)}
+      <text y="97" fontSize={col.length>1?13:16} fill="#fff3d8">{col.map(n=>6-n.key).join('+')}</text>
+      <text y="117" fontWeight="bold" fontSize={col.length>1?13:17} fill="#ffd396">{col.map(n=>n.key).join('+')}</text>
+    </g>)}
+   </svg>
+ </aside>
+}
+
 function ChordGrip({name,shape,shortcut,glow}){
   const frets=[...shape].map(f=>f==='x'?-1:Number(f))
   const start=Math.max(1,Math.max(...frets)-3)
@@ -380,7 +405,11 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
   const pluck = useCallback((s, vel = 0.6, delay = 0, override) => {
     const v = voiceRef.current
     const c = CHORD_LIB[chordRef.current]; if (!c) return
-    const note = melody.current?.s===s ? melody.current.pitch : (override ?? c.notes[s])
+    const shape=songRef.current?.shapes?.[chordRef.current]
+    const fret=shape?.[s]
+    const tabNote=fret==='x'?null:fret?noteName(tuning[s]+Number(fret)):c.notes[s]
+    const scoreFret=override===undefined?listener.current?.note?.(chordRef.current,s):null
+    const note = melody.current?.s===s ? melody.current.pitch : (override ?? (scoreFret!=null?noteName(tuning[s]+scoreFret):tabNote))
     strings.current[s] = { t0: performance.now() / 1000 + delay, amp: note ? 0.6 + vel * 0.8 : 0.25 }
     if(hand.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       const node=hand.current
@@ -392,6 +421,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     if (note && melody.current?.s!==s) noteHit(s, vel)
   }, [noteHit])
 
+  const [guide,setGuide]=useState(null)
   const [glow,setGlow]=useState(null)
   const dim=useRef(),swipe=useRef(null)
   const light=useCallback((strings,ok)=>{
@@ -458,15 +488,18 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
   const single=useCallback(i=>{
     const notes=CHORD_LIB[chordRef.current].notes
     const dropD=notes[0]==null&&notes[1]==null&&notes[2]==='D3'
-    const s=dropD?i:stringIndex(i,notes,melody.current?.s)
-    const pitch=dropD?['D2','A2'][i]:undefined
+    const exact=songRef.current?.tab
+    const s=exact||dropD?i:stringIndex(i,notes,melody.current?.s)
+    const f=listener.current?.note?.(chordRef.current,s)
+    const digit=songRef.current?.shapes?.[chordRef.current]?.[s]
+    const pitch=exact?(f!=null?noteName(tuning[s]+f):digit==='x'?null:digit?noteName(tuning[s]+Number(digit)):notes[s]):dropD?['D2','A2'][i]:undefined
     played(String(i),[s])
     if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74,0,pitch)
     else ensureAudio().then(()=>pluck(s,.74,0,pitch))
   },[pluck,melody])
   useEffect(()=>{
     api.current={
-      light,
+      guide:setGuide,light,
       chooseFree(name,keepBank){
         if(!keepBank){
           const state=keys.current
@@ -787,7 +820,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
         </>}
-        {showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
+        {song?.tab&&guide?<Picking {...{guide,song,chord,glow}}/>:showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
         {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>
 
