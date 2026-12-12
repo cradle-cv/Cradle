@@ -179,6 +179,9 @@ export default function CampfireSpace() {
       @media(max-aspect-ratio:4/5){.cf-frame{width:183vw;height:min(110vw,72dvh);left:70%;top:57%}.cf-dial{right:5%;top:10%;width:min(38vw,21dvh)}.cf-playing{left:50%;bottom:5%}}
       @media(max-height:550px){.cf-keys{display:none}.cf-playing{bottom:0;font-size:12px}.cf-title{display:none}.cf-dial{top:14%}.cf-tools{top:4px}}
       .cf-dial{right:5%;top:max(68px,11dvh)}
+      .cf-room .cf-chart button[data-hit=true],.cf-pattern span[data-hit=true]{background:#71e3a022;color:#71e3a0}
+      .cf-room .cf-chart button[data-hit=false],.cf-pattern span[data-hit=false]{background:#ff827722;color:#ff8277}
+      .cf-charthead{flex-wrap:wrap}.cf-pattern span{border-bottom:1px solid transparent}
       .cf-bind{margin:auto;width:min(440px,94vw);max-height:90dvh;overflow:auto;background:linear-gradient(140deg,#142022,#211910);color:#ffe8cc;padding:18px;border:1px solid #ffd59155;border-radius:18px;box-shadow:0 16px 60px #0008}
       .cf-bind::backdrop{background:#02070899;backdrop-filter:blur(5px)}
       .cf-bind header,.cf-bind footer,.cf-bind label{display:flex;align-items:center;justify-content:space-between}

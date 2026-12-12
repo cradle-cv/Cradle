@@ -114,9 +114,9 @@ const method=[
  '第三拍落空，紧接的上扫保持轻巧。',
  '低音接轻扫。最后落在 Cmaj7，让余音自然消散。'
 ]
-export function ChordLine({chords,choose,size,active=-1}){
+export function ChordLine({chords,choose,size,active=-1,flash}){
   return <div className="cf-chart" style={{'--sz':size+'px'}}>
-    {chords.map((n,j)=><button key={j} aria-pressed={j===active} onClick={()=>choose(n,j)}>{n}</button>)}
+    {chords.map((n,j)=><button key={j} data-hit={flash?.bar===j?String(flash.ok):undefined} aria-pressed={j===active} onClick={()=>choose(n,j)}>{n}</button>)}
   </div>
 }
 export default function CampPractice({api,listener,group,size,scale}){
@@ -141,7 +141,7 @@ export default function CampPractice({api,listener,group,size,scale}){
     window.addEventListener('blur',blur)
     return ()=>{window.removeEventListener('blur',blur);clearInterval(timer.current);if(!group&&session.current?.demo)api.current?.reset();session.current=null;listener.current=null}
   },[listener])
-  function choose(i){stop();pick(i);tempo(course[i].bpm);highlight(-1)}
+  function choose(i){if(i===id&&!guided){seek(0);return}stop();pick(i);tempo(course[i].bpm);highlight(-1)}
   useEffect(()=>{
     if(!group)api.current?.chooseFree(l.chords[0],false)
   },[id,api])
@@ -196,6 +196,47 @@ export default function CampPractice({api,listener,group,size,scale}){
   const slice=l.steps.slice(from,from+span)
   const pattern=l.steps.slice(0,l.steps.length/l.chords.length)
   const per=pattern.length
+  const [tips,setTips]=useState(true)
+  const [flash,paint]=useState(null)
+  const cursor=useRef(0),fade=useRef(),settle=useRef()
+  function seek(j){
+    clearTimeout(settle.current)
+    cursor.current=j*per
+    highlight(j)
+    paint(null)
+  }
+  useEffect(()=>{
+    if(guided||!tips)return
+    seek(0)
+    function check(action,chord,strings,bass){
+      const step=l.steps[cursor.current]
+      const ok=match(l.hand,step,action,chord) ||
+        (step.action==='0' && /^[0-5]$/.test(action) && strings?.length===1 && strings[0]===bass && (l.hand===1||step.chord===chord))
+      const hit={ok,slot:cursor.current%per,bar:Math.floor(cursor.current/per)}
+      paint(hit)
+      api.current?.light(strings,ok)
+      clearTimeout(fade.current)
+      fade.current=setTimeout(()=>paint(null),440)
+      if(ok){
+        do {cursor.current=(cursor.current+1)%l.steps.length} while(l.steps[cursor.current].action==='.')
+        highlight(Math.floor(cursor.current/per))
+      }
+    }
+    function free(action,chord,strings,bass){
+      if(l.hand===0){
+        if(action==='L'){
+          clearTimeout(settle.current)
+          settle.current=setTimeout(()=>check(action,chord,[]),100)
+        }
+      }else if(action!=='L')check(action,chord,strings,bass)
+    }
+    free.freePlay=true
+    listener.current=free
+    return ()=>{
+      clearTimeout(fade.current);clearTimeout(settle.current)
+      if(listener.current===free)listener.current=null
+    }
+  },[guided,tips,id,group?.label,listener,api])
   const countIn=index<0
   const bar=j=>Math.floor(j/span)+1
   const beatName=j=>1+Math.floor((j%span)/l.sub)+(j%l.sub?' &':'')
@@ -207,12 +248,13 @@ export default function CampPractice({api,listener,group,size,scale}){
     </header>
     <div className="cf-charthead">
       <span>{guided?'节拍练习':'自由练习'}　·　{l.beats}/4　·　{per===1?'每拍换和弦':'每小节换和弦'}</span>
+      {!guided&&<button className="cf-guide" aria-pressed={tips} onClick={()=>{setTips(!tips);paint(null);highlight(-1)}}>对错提示{tips?'开':'关'}</button>}
       {!group&&<FontSize size={size} scale={scale}/>}
     </div>
-    <ChordLine chords={l.chords} size={size} active={running?Math.floor(i/per):selected}
-      choose={(n,j)=>{if(!running){api.current?.chooseFree(n,!!group);highlight(j)}}}/>
+    <ChordLine flash={!guided&&tips?flash:null} chords={l.chords} size={size} active={running?Math.floor(i/per):selected}
+      choose={(n,j)=>{if(!running){api.current?.chooseFree(n,!!group);seek(j)}}}/>
     {!guided&&<>
-      {l.hand!==0&&<div className="cf-pattern">{pattern.map((step,j)=><span key={j}><small>{beatName(j)}</small>{moves[step.action]}</span>)}</div>}
+      {l.hand!==0&&<div className="cf-pattern">{pattern.map((step,j)=><span key={j} data-hit={tips&&flash?.slot===j?String(flash.ok):undefined} style={tips&&cursor.current%per===j?{borderBottom:'1px solid currentColor'}:undefined}><small>{beatName(j)}</small>{moves[step.action]}</span>)}</div>}
       <p>{group?l.tip:method[id]}</p>
     </>}
     <button className="cf-guide" aria-expanded={guided} onClick={()=>{stop();guide(!guided)}}>{guided?'返回自由练习':'示范与跟拍 ›'}</button>

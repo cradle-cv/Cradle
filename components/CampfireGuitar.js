@@ -250,16 +250,17 @@ function BankEditor({bindings,current,save,close}){
   </dialog>
 }
 
-function ChordGrip({name,shape,shortcut}){
+function ChordGrip({name,shape,shortcut,glow}){
   const frets=[...shape].map(f=>f==='x'?-1:Number(f))
   const start=Math.max(1,Math.max(...frets)-3)
-  return <aside className="cf-grip" aria-label={name+' 指法 '+shape}>
-    <div><strong>{name}</strong><small>{shortcut||'谱面'}</small></div>
+  const ink=glow?.ok===true?'#71e3a0':glow?.ok===false?'#ff8277':undefined
+  return <aside style={{borderColor:ink}} className="cf-grip" aria-label={name+' 指法 '+shape}>
+    <div><strong style={{color:ink}}>{name}</strong><small>{shortcut||'谱面'}</small></div>
     <svg viewBox="0 0 126 108" role="img" aria-label="左起六弦至一弦，圆圈为空弦，叉号不弹">
       {[0,1,2,3,4].map(i=><path key={i} d={'M23 '+(21+i*20)+'h90'} stroke="#eac799" strokeWidth={i===0&&start===1?3:1} opacity={i===0?1:.6}/>)}
       <text x="10" y="35" textAnchor="middle" fill="#ffdaa3" fontSize="13">{start}</text>
       {frets.map((f,i)=><g transform={'translate('+(23+i*18)+' 0)'} key={i}>
-        <path d="M0 21v80" stroke="#ffe5bd" strokeWidth={1.6-i*.15} opacity=".77"/>
+        <path d="M0 21v80" stroke={glow?.strings.includes(i)?ink||'#fff2c9':'#ffe5bd'} strokeWidth={glow?.strings.includes(i)?4:1.6-i*.15} opacity=".92"/>
         <text x="0" y="14" textAnchor="middle" fill={f<0?'#de9982':'#fff1da'} fontSize="14">{f<0?'×':f===0?'○':f}</text>
         {f>0&&<circle cy={31+(f-start)*20} r="6.7" fill="#ffbc73" stroke="#fff0d0"/>}
       </g>)}
@@ -366,19 +367,60 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     if (note && melody.current?.s!==s) noteHit(s, vel)
   }, [noteHit])
 
+  const [glow,setGlow]=useState(null)
+  const dim=useRef(),swipe=useRef(null)
+  const light=useCallback((strings,ok)=>{
+    clearTimeout(dim.current)
+    setGlow({strings,ok})
+    dim.current=setTimeout(()=>setGlow(null),400)
+  },[])
+  useEffect(()=>()=>{clearTimeout(dim.current);clearTimeout(swipe.current?.timer)},[])
+  const played=useCallback((action,strings)=>{
+    const name=chordRef.current
+    light(strings)
+    listener.current?.(action,name,strings,CHORD_LIB[name].notes.findIndex(Boolean))
+  },[light,listener])
+  // Combine a continuous stroke into one practice action, without delaying sound.
+  const touchString=useCallback(s=>{
+    const fn=listener.current
+    if(!fn?.freePlay){light([s]);return}
+    const name=chordRef.current
+    let batch=swipe.current
+    if(batch && (batch.fn!==fn||batch.name!==name||batch.last===s||
+        (batch.first!==batch.last&&(s-batch.last)*(batch.last-batch.first)<0))){
+      batch.finish()
+      batch=null
+    }
+    if(!batch){
+      batch={fn,name,first:s,last:s,hits:[]}
+      swipe.current=batch
+      batch.finish=()=>{
+        clearTimeout(batch.timer)
+        swipe.current=null
+        if(listener.current!==fn)return
+        const bass=CHORD_LIB[name].notes.findIndex(Boolean)
+        const action=batch.first===batch.last?String(batch.first):batch.first<batch.last?'6':'7'
+        fn(action,name,batch.hits,bass)
+      }
+    }
+    batch.hits.push(s);batch.last=s
+    clearTimeout(batch.timer)
+    batch.timer=setTimeout(batch.finish,65)
+  },[listener,light])
   // 键盘或手柄的一次扫弦
   const strum = useCallback(async (dir = 'down', vel = 0.78) => {
-    listener.current?.(dir==='up'?'7':'6',chordRef.current)
+
     const shape=CHORD_LIB[chordRef.current]
     // 上扫只轻触高音区，下扫从最低有效音开始。
     const order=(/^[A-G][#b]?5$/.test(chordRef.current) && dir==='up'?[5,4,3,2,1,0]:dir==='down'?[0,1,2,3,4,5]:[5,4,3,2]).filter(s=>shape.notes[s])
+    played(dir==='up'?'7':'6',order)
     const strength=dir==='up'?vel*.72:vel
     if(!voiceRef.current||Tone.getContext().state!=='running')await ensureAudio()
     order.forEach((s,i)=>pluck(s,clamp(strength*(1-i*.045),.2,1),i*(dir==='up'?.012:.016)))
   }, [ensureAudio, pluck])
 
   const silence=useCallback(()=>{
-    listener.current?.('9',chordRef.current)
+    played('9',[])
     const v=voiceRef.current
     if(v){
       v.stopped=true
@@ -393,12 +435,13 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     const dropD=notes[0]==null&&notes[1]==null&&notes[2]==='D3'
     const s=dropD?i:stringIndex(i,notes,melody.current?.s)
     const pitch=dropD?['D2','A2'][i]:undefined
-    listener.current?.(String(i),chordRef.current)
+    played(String(i),[s])
     if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74,0,pitch)
     else ensureAudio().then(()=>pluck(s,.74,0,pitch))
   },[pluck,melody])
   useEffect(()=>{
     api.current={
+      light,
       chooseFree(name,keepBank){
         if(!keepBank){
           const state=keys.current
@@ -512,6 +555,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     const hit = []
     for (let s = 0; s < 6; s++) { const y = ys[s]; if ((y - y0) * (y - y1) < 0 || y === y1) hit.push({ s, f: (y - y0) / dy }) }
     hit.sort((a, b) => a.f - b.f)
+    hit.forEach(h=>touchString(h.s))
     hit.forEach(h => pluck(h.s, vel * (0.92 + Math.random() * 0.1), (h.f * Math.min(dtMs,60)) / 1000 * 0.5))
   }, [pluck])
 
@@ -524,7 +568,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
     await ensureAudio()
     const { ys, gap } = geo.current
     let best = -1, bd = 1e9; ys.forEach((sy, s) => { const d = Math.abs(sy - y); if (d < bd) { bd = d; best = s } })
-    if (bd < gap * 0.5) pluck(best, 0.62)
+    if (bd < gap * 0.5) {touchString(best);pluck(best, 0.62)}
   }, [horizontal,disabled, ensureAudio, pluck])
   const onPadMove = useCallback(e => {
     const p = pointers.current.get(e.pointerId); if (!p) return
@@ -698,7 +742,7 @@ export default function CampfireGuitar({ size,scale,api, listener, onBank, pract
           <button aria-label="换组快捷键" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys(true)}}>键位{codeFor(bindings,group.id)?.slice(3) && ' · '+codeFor(bindings,group.id).slice(3)}</button>
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
-        {showFingering&&cur&&!help&&<ChordGrip name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
+        {showFingering&&cur&&!help&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
         {help&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>N J K L ; ’ 也可拨弦</div>}
       </div>
 
