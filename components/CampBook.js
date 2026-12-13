@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {labels} from './campKeys'
-import {riceTab,journeyTab,riceShapes,rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
+import {riceTab,autoFingerTab,riceShapes,rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
 
 function useUrls(files){
  const [urls,set]=useState([])
@@ -70,7 +70,8 @@ function Lyrics({step,size}){
 function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
  const song=useMemo(()=>parse(row.chart,row.layout),[row])
  const {steps,keys}=song
- const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):meta(row.chart,'tab')==='pima'?steps.map((step,index,all)=>journeyTab(step,index,all)):null,[steps,row.chart])
+ const riceSong=row.chart.trim()===rice.trim()
+  const tab=useMemo(()=>steps.length?(riceSong?steps.map(riceTab):steps.map((step,index,all)=>autoFingerTab(step,index,all,meta(row.chart,'time')))):null,[steps,row.chart,riceSong])
  const strict=useRef(false)
  const [drill,setDrill]=useState(false)
  const cursor=useRef({at:0,held:[]})
@@ -93,7 +94,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
    if(!active||!steps.length)return
    let fade
    guide()
-   setSong({tab:!!tab,shapes:tab?riceShapes:null,title:row.title,keys,capo:song.capo,first:steps[pos.current].c,exit:leave,jump:d=>seek(pos.current+d)})
+   setSong({tab:!!tab,shapes:riceSong?riceShapes:null,title:row.title,keys,capo:song.capo,first:steps[pos.current].c,exit:leave,jump:d=>seek(pos.current+d)})
    function check(a,name,strings){
      if(a==='L'||a==='9')return
      const step=steps[pos.current]
@@ -163,7 +164,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
     {section.length>1&&<select aria-label="选择段落" value={section.filter(n=>n<=i).at(-1)} onChange={e=>{seek(+e.target.value);e.target.blur()}}>{section.map(n=><option key={n} value={n}>{steps[n].part||'起始'}</option>)}</select>}
     <small>{meta(row.chart,'time')}　{capo?'夹 '+capo+' 品　':''}{s.bar} / {steps.at(-1).bar} 小节</small></div>
     <div className={tab?'cb-follow':undefined}>
-    {tab&&<Lyrics step={s} size={size}/>}
+    {riceSong&&tab&&<Lyrics step={s} size={size}/>}
     <div className="cb-run" style={{'--note':size+'px'}}><button aria-label="上一步" onClick={()=>seek(i-1)}>‹</button>
     {steps.slice(from,from+4).map(({c,bar},k)=>{
      const page=Math.floor(keys.indexOf(c)/8)
