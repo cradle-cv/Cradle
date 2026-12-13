@@ -625,6 +625,10 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         setChord(name)
       },
       audio:ensureAudio,
+      playStrings(name,strings){
+        setChord(name)
+        strings.forEach(key=>single(Number(key),true))
+      },
       async prepare(name,keepBank){
         if(keepBank){setChord(name);return !!(await ensureAudio())}
         keys.current.held.clear()
