@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {labels} from './campKeys'
-import {riceTab,riceShapes,rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
+import {riceTab,journeyTab,riceShapes,rice,pageNumber,parse,meta,list,get,add,update,remove} from './campSongs'
 
 function useUrls(files){
  const [urls,set]=useState([])
@@ -70,7 +70,7 @@ function Lyrics({step,size}){
 function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
  const song=useMemo(()=>parse(row.chart,row.layout),[row])
  const {steps,keys}=song
- const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):null,[steps,row.chart])
+ const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):meta(row.chart,'tab')==='pima'?steps.map((step,index,all)=>journeyTab(step,index,all)):null,[steps,row.chart])
  const strict=useRef(false)
  const [drill,setDrill]=useState(false)
  const cursor=useRef({at:0,held:[]})
@@ -170,7 +170,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
      return <button key={k} aria-pressed={i===from+k} onClick={()=>seek(from+k)}><small>{bar}</small>{c}<small>{page?'X'+(page>1?page:'')+' · ':''}{song.shortcut(c)}</small></button>
     })}<button aria-label="下一步" onClick={()=>seek(i+1)}>›</button></div>
     </div>
-    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　{drill?'同列一起拨 · ␣ 空格':'␣ 空格拨六弦 · 6 / 7 扫弦'} · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
+    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　{drill?'同列一起拨 · ␣ 空格':'␣ 空格拨六弦 · 6 / 7 扫弦'} · P拇指 i食指 m中指 a无名指 · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
    </>}
    {row.files.length>0&&<Originals row={row} bar={original?null:s?.bar}/>}
    {row.chart&&(!row.ricePages||original)&&<pre className="cf-paper" style={{fontSize:Math.max(15,size*.6),lineHeight:1.7}}>{row.chart}</pre>}
