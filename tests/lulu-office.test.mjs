@@ -1,0 +1,39 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {auditCriteria} from '../app/api/lulu-smart/audit.mjs'
+import {resumeChecks} from '../app/api/lulu-smart/resume.mjs'
+
+test('incomplete or unverified reference checks flag the affected items and preserve the draft',()=>{
+  const criteria=['smart','manual','size','smart','smart'].map((mode,i)=>({mode,label:String(i),pts:20}))
+  const answer={criteria,masterDoc:{name:'teacher.docx',file:'sample'}}
+  const snapshot=structuredClone(answer)
+  const ok={matched:20,checks:[{ok:true}]}
+  const issues=auditCriteria(answer,(a,bytes,name,preflight)=>{
+    assert.equal(preflight,true)
+    assert.equal(bytes,'sample')
+    return {details:[{pending:true},null,ok,{matched:20,checks:[]},{matched:10,checks:[{where:'段落',ok:false}]}]}
+  })
+  assert.deepEqual(issues.map(x=>x.index),[0,3,4])
+  assert.equal(issues[2].reason,'段落')
+  assert.deepEqual(answer,snapshot)
+  assert.deepEqual(auditCriteria({criteria:[criteria[1]]},()=>assert.fail()),[])
+})
+
+test('right tab stops require an actual Tab, not spaces; no file identity shortcut',()=>{
+  const criteria=[
+    '学校和两段经历均使用 17.4 厘米右对齐制表位及 Tab 键，三处日期右端对齐',
+    '“教育背景”标题深蓝色（16324F）',
+    '上传的 Word 文档按“姓名-简历.docx”命名'
+  ].map(label=>({label,mode:'smart'}))
+  // Empty ZIP directory, no styles or page-count metadata.
+  const buf=Buffer.alloc(22)
+  buf.writeUInt32LE(0x06054b50)
+  const ps=['小明','教育背景 ','大学专业2026.09','实践经历','实习甲2026.10','实习乙2026.11'].map((t,i)=>({t,i,runs:[{t,color:'16324f'}]}))
+  function run(tab,pos,name){
+    const xml=ps.map(()=>'<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="'+pos+'"/></w:tabs></w:pPr><w:r><w:t>名称</w:t>'+tab+'<w:t>2026.09</w:t></w:r></w:p>').join('')
+    return resumeChecks(criteria,buf,xml,ps,name,false).map(row=>row.filter(c=>c.ok).length)
+  }
+  assert.deepEqual(run('<w:tab/>',9865,'小明-简历.docx'),[3,1,1])
+  assert.deepEqual(run('     ',9865,'作业.docx'),[0,1,0])
+  assert.deepEqual(run('<w:tab/>',7100,'小明-简历.docx'),[0,1,1])
+})
