@@ -74,6 +74,18 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
   const tab=useMemo(()=>steps.length?(riceSong?steps.map(riceTab):steps.map((step,index,all)=>autoFingerTab(step,index,all,meta(row.chart,'time')))):null,[steps,row.chart,riceSong])
  const strict=useRef(false)
  const [drill,setDrill]=useState(false)
+ const initialTempo=Math.max(40,Math.min(180,Number(meta(row.chart,'tempo'))||75))
+ const [bpm,setBpm]=useState(initialTempo),bpmRef=useRef(initialTempo)
+ const [playing,setPlaying]=useState(false)
+ const autoplay=useRef(false),playbackTimer=useRef(null),playbackPos=useRef({step:0,col:0})
+ useEffect(()=>{bpmRef.current=bpm},[bpm])
+ function stopAuto(){
+   autoplay.current=false
+   clearTimeout(playbackTimer.current)
+   playbackTimer.current=null
+   setPlaying(false)
+ }
+ useEffect(()=>()=>{autoplay.current=false;clearTimeout(playbackTimer.current)},[])
  const cursor=useRef({at:0,held:[]})
  const [hint,say]=useState('')
  function guide(){
@@ -86,9 +98,41 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
  const [err,error]=useState('')
  const s=steps[i]
  function seek(to){
+   stopAuto()
    pos.current=Math.max(0,Math.min(steps.length-1,to))
+   playbackPos.current={step:pos.current,col:0}
    cursor.current={at:0,held:[]};say('');guide()
    show(pos.current);mark(null)
+ }
+ async function toggleAuto(){
+   if(autoplay.current){stopAuto();return}
+   if(!tab?.length||!steps.length)return
+   try{
+     const ready=await api.current?.audio?.()
+     if(!ready||!api.current?.playStrings){say('音频尚未准备好，请再试一次。');return}
+     autoplay.current=true;setPlaying(true)
+     let stepIndex=playbackPos.current.step,colIndex=playbackPos.current.col
+     const interval=()=>30000/Math.max(40,Math.min(180,bpmRef.current))
+     const tick=()=>{
+       if(!autoplay.current)return
+       if(stepIndex>=steps.length){stopAuto();playbackPos.current={step:0,col:0};return}
+       const cols=tab[stepIndex]||[]
+       if(colIndex>=cols.length){stepIndex++;colIndex=0;playbackPos.current={step:stepIndex,col:0};playbackTimer.current=setTimeout(tick,interval());return}
+       if(stepIndex!==pos.current){
+         pos.current=stepIndex;show(stepIndex);cursor.current={at:0,held:[]};say('');mark(null)
+       }
+       cursor.current.at=colIndex
+       guide()
+       api.current?.playStrings?.(steps[stepIndex].c,cols[colIndex].map(n=>n.key))
+       colIndex++
+       if(colIndex>=cols.length){stepIndex++;colIndex=0}
+       playbackPos.current={step:stepIndex,col:colIndex}
+       playbackTimer.current=setTimeout(tick,interval())
+     }
+     cursor.current={at:0,held:[]};guide();tick()
+   }catch{
+     stopAuto();say('音频启动失败，请检查浏览器声音权限。')
+   }
  }
  useEffect(()=>{
    if(!active||!steps.length)return
@@ -96,7 +140,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
    guide()
    setSong({tab:!!tab,shapes:riceSong?riceShapes:null,title:row.title,keys,capo:song.capo,first:steps[pos.current].c,exit:leave,jump:d=>seek(pos.current+d)})
    function check(a,name,strings){
-     if(a==='L'||a==='9')return
+     if(autoplay.current||a==='L'||a==='9')return
      const step=steps[pos.current]
      let good=name===step.c
      if(tab){
@@ -158,6 +202,9 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
    {s&&<>
     {tab&&<div className="cf-line">
       {[false,true].map(v=><button key={String(v)} aria-pressed={v===drill} className={v===drill?'cb-gold':''} onClick={()=>{strict.current=v;setDrill(v);seek(pos.current)}}>{v?'逐音练习':'连续弹唱'}</button>)}
+      <button className={playing?'cb-gold':''} aria-pressed={playing} onClick={toggleAuto}>{playing?'Ⅱ 暂停自动播放':'▶ 自动播放'}</button>
+      <button onClick={()=>seek(0)} disabled={!playing&&i===0}>回到开头</button>
+      <label style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12,whiteSpace:'nowrap'}}>速度 <input aria-label="自动播放速度 BPM" type="range" min="40" max="180" step="1" value={bpm} onChange={e=>setBpm(+e.target.value)} style={{width:86}}/> {bpm} BPM</label>
       <button onClick={()=>seek(steps.findIndex(v=>v.bar===17))}>从主歌开始</button>
     </div>}
     <div className="cf-line">
