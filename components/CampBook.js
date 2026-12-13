@@ -171,7 +171,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
      return <button key={k} aria-pressed={i===from+k} onClick={()=>seek(from+k)}><small>{bar}</small>{c}<small>{page?'X'+(page>1?page:'')+' · ':''}{song.shortcut(c)}</small></button>
     })}<button aria-label="下一步" onClick={()=>seek(i+1)}>›</button></div>
     </div>
-    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　{drill?'同列一起拨 · ␣ 空格':'␣ 空格拨六弦 · 6 / 7 扫弦'} · P拇指 i食指 m中指 a无名指 · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
+    {tab?<p style={{color:ok===false?'#ff8277':ok?'#71e3a0':'inherit'}}>{ok===false?hint:ok?'✓ 拨对了':'按右侧弦序弹奏'}　{drill?'同列一起拨 · ␣ 空格':'␣ 空格拨六弦 · 6 / 7 扫弦'} · 小键盘0-5按图示拨弦 · P拇指 i食指 m中指 a无名指 · ← → 移动</p>:<p><b style={{color:ok==null?'inherit':ok?'#71e3a0':'#ff8277'}}>{ok==null?'自由练习':ok?'✓ 正确':'请换到 '+s.c}</b>　低音键或扫弦前进 · ← → 移动{keys.length>8?' · X 翻组':''}</p>}
    </>}
    {row.files.length>0&&<Originals row={row} bar={original?null:s?.bar}/>}
    {row.chart&&(!row.ricePages||original)&&<pre className="cf-paper" style={{fontSize:Math.max(15,size*.6),lineHeight:1.7}}>{row.chart}</pre>}
