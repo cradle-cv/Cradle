@@ -363,7 +363,7 @@ function Picking({guide,song,chord,glow}){
     <b>{bar} · {c}　{labels[song.keys.indexOf(c)%8]}</b>
     <span style={{color:ink}}>{chord===c?'右手拨弦':'请换到 '+c}</span>
    </header>
-   <svg role="img" aria-label={'弦序 '+cols.map(col=>col.map(n=>6-n.key).join('+')).join(' ')} viewBox="0 0 238 164" style={{width:'100%',maxHeight:'24dvh'}}>
+   <svg role="img" aria-label={'弦序 '+cols.map(col=>col.map(n=>(6-n.key)+'弦，小键盘'+n.key+'键').join('+')).join(' ')} viewBox="0 0 238 184" style={{width:'100%',maxHeight:'27dvh'}}>
     {Array.from({length:6},(_,j)=><g key={j}>
       <text x="5" y={19+j*12} fontSize="11" fill="#fce1b8">{j+1}</text>
       <path d={'M22 '+(15+j*12)+'H236'} stroke="#ffdeb0" strokeOpacity=".48" strokeWidth={.6+j*.15}/>
@@ -372,6 +372,7 @@ function Picking({guide,song,chord,glow}){
     <text x="3" y="117" fontSize="12" fill="#ffd396">数</text>
     <text x="3" y="137" fontSize="12" fill="#fff3d8">键</text>
     <text x="3" y="157" fontSize="12" fill="#fff3d8">指</text>
+    <text x="2" y="177" fontSize="9" fill="#fff3d8">小键盘</text>
     {cols.map((col,i)=><g key={i} transform={'translate('+(22+210*(i+.5)/cols.length)+' 0)'} textAnchor="middle" fontFamily="monospace">
       {i===at&&<rect y="3" x="-15" width="30" height="139" rx="7" fill={ink} fillOpacity=".18" stroke={ink}/>}
       {col.map(({key,fret})=><text key={key} y={20+(5-key)*12} fontSize="17" fontWeight="bold" fill={i<at||i===at&&held.includes(key)?'#71e3a0':i===at?ink:'#fff8ec'} stroke="#191814" strokeWidth="2" paintOrder="stroke">{fret??'×'}</text>)}
@@ -379,6 +380,7 @@ function Picking({guide,song,chord,glow}){
       <text y="117" fontWeight="bold" fontSize={col.length>1?13:17} fill="#ffd396">{col.map(n=>n.key).join('+')}</text>
       <text y="137" fontSize={col.length>1?13:17} fontWeight="bold" fill="#fff3d8">{col.map(n=>rightLabels[n.key]).join('+')}</text>
       <text y="157" fontSize={col.length>1?13:17} fontWeight="bold" fill="#ffe0a8">{col.map(n=>n.key<=2?'P':n.key===3?'i':n.key===4?'m':'a').join('+')}</text>
+      <text y="177" fontSize={col.length>1?13:17} fontWeight="bold" fill="#ffe0a8">{col.map(n=>String(n.key)).join('+')}</text>
     </g>)}
    </svg>
  </aside>
