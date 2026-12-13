@@ -77,7 +77,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
  const initialTempo=Math.max(40,Math.min(180,Number(meta(row.chart,'tempo'))||75))
  const [bpm,setBpm]=useState(initialTempo),bpmRef=useRef(initialTempo)
  const [playing,setPlaying]=useState(false)
- const autoplay=useRef(false),playbackTimer=useRef(null),playbackPos=useRef({step:0,col:0})
+ const autoplay=useRef(false),playbackTimer=useRef(null),playbackPos=useRef({step:Math.max(0,Math.min(row.position,steps.length-1)),col:0})
  useEffect(()=>{bpmRef.current=bpm},[bpm])
  function stopAuto(){
    autoplay.current=false
@@ -157,7 +157,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
          say(note?'':!good?'和弦提示：'+step.c:'弦序提示：'+todo.map(k=>6-k).join('+')+' 弦')
          if(!sweep&&hit&&todo.length>1)cursor.current={at,held:[...held,strings[0]]}
          else if(!sweep&&at+1<cols.length)cursor.current={at:at+1,held:[]}
-         else {pos.current=(pos.current+1)%steps.length;show(pos.current);cursor.current={at:0,held:[]}}
+         else {pos.current=(pos.current+1)%steps.length;playbackPos.current={step:pos.current,col:0};show(pos.current);cursor.current={at:0,held:[]}}
          guide()
          return
        }
@@ -165,7 +165,7 @@ function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
        say('')
        if(todo.length>1)cursor.current={at,held:[...held,strings[0]]}
        else if(at+1<cols.length)cursor.current={at:at+1,held:[]}
-       else {pos.current=(pos.current+1)%steps.length;show(pos.current);cursor.current={at:0,held:[]}}
+       else {pos.current=(pos.current+1)%steps.length;playbackPos.current={step:pos.current,col:0};show(pos.current);cursor.current={at:0,held:[]}}
        guide()
        return
      }
