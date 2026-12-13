@@ -108,11 +108,21 @@ export function riceTab({bar,c}){
  }))
 }
 
-// 《远行》4/4 慢速指弹：单和弦一小节八个八分音符；同小节双和弦各四音。
-const journeyBass={G:6,E:6,B:5,A:5,C:5,D:4,F:6}
-export function journeyTab({bar,c},index,steps=[]){
- const bass=journeyBass[c[0]]??6
- const split=(index>0&&steps[index-1].bar===bar)||(index+1<steps.length&&steps[index+1].bar===bar)
- const pattern=split?[bass,3,2,1]:[bass,3,2,1,2,3,2,1]
- return pattern.map(string=>[{key:6-string,fret:null}])
+// 所有曲谱通用的自动右手指法。4/4 默认 P-i-m-a-m-i-m-a；同小节多个和弦时平均分配拍数。
+export function autoFingerTab({bar,c},index,steps=[],time='4/4'){
+ const [top,bottom]=String(time||'4/4').split('/').map(Number)
+ const beats=Number.isFinite(top)&&top>0?top:4
+ const total=Math.max(2,Math.min(16,beats*(bottom===8?1:2)))
+ let start=index,end=index
+ while(start>0&&steps[start-1]?.bar===bar)start--
+ while(end+1<steps.length&&steps[end+1]?.bar===bar)end++
+ const count=end-start+1
+ const from=Math.floor((index-start)*total/count)
+ const to=Math.floor((index-start+1)*total/count)
+ const shape=voicing(c)?.shape
+ const bassIndex=shape?shape.split('').findIndex(f=>f!=='x'):-1
+ const fallback={C:5,D:4,E:6,F:6,G:6,A:5,B:5}
+ const bass=bassIndex>=0?6-bassIndex:(fallback[c[0]]??6)
+ const pattern=[bass,3,2,1,2,3,2,1]
+ return Array.from({length:Math.max(1,to-from)},(_,i)=>[{key:6-pattern[i%pattern.length],fret:null}])
 }
