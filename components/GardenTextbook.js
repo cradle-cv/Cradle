@@ -6,8 +6,8 @@ import Link from 'next/link'
 // Both releases are published by the author. Keep the original runtime,
 // narration and asset requests in a separate origin, outside Cradle's AI flow.
 const editions = [
-  'https://s.baoyu.io/files/taohuayuan/index.html',
   'https://jimliu.github.io/taohuayuan/legacy/v1/',
+  'https://s.baoyu.io/files/taohuayuan/index.html',
 ]
 
 const styles = `
