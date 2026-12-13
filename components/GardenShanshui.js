@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import GardenCity from './GardenCity'
+import GardenTextbook from './GardenTextbook'
 import Link from 'next/link'
 import {
   createShanshui, normalizeScene, localInterpret, ganzhi,
@@ -21,6 +22,12 @@ const PRESETS = [
 ]
 
 const CSS = `
+.rsx.book{display:flex;flex-direction:column;min-height:0;height:100dvh}
+.rsx.book>canvas,.rsx.book .rsx-brand,.rsx.book .rsx-ins,.rsx.book .rsx-hint{display:none}
+@media(max-width:460px){
+ .rsx.city .lake-head{flex-wrap:wrap;justify-content:space-between;row-gap:4px}
+ .rsx.city .lake-head strong{order:3;flex:1 0 100%;text-align:center}
+}
 .rsx .garden-mode{display:flex;align-items:center;gap:16px;flex:none}
 .rsx .garden-mode button{font:inherit;font-size:15px;letter-spacing:.15em;padding:3px 1px;background:none;border:0;border-bottom:2px solid transparent;color:#605c51;cursor:pointer}
 .rsx .garden-mode button[aria-pressed=true]{color:#8e3226;border-color:currentColor}
@@ -158,13 +165,16 @@ function inscription(sc, sigText) {
   return { title, lines, sig, sealDelay: d + 0.2 }
 }
 
-export default function GardenShanshui() {
+export default function GardenShanshui({ initialMode = 'ink' }) {
   const canvasRef = useRef(null)
   const engRef = useRef(null)
   const askRef = useRef(null)
   const phaseRef = useRef(null)
 
-  const [city,setCity]=useState(false)
+  const [mode, setMode] = useState(initialMode)
+  const [mountInk, setMountInk] = useState(initialMode !== 'textbook')
+  const city = mode === 'city'
+  const textbook = mode === 'textbook'
   const [scene, setScene] = useState(null)
   const [meta, setMeta] = useState({ text: PRESETS[0].text, source: '示例', ms: 0 })
   const [stats, setStats] = useState(null)
@@ -178,6 +188,7 @@ export default function GardenShanshui() {
   const [hint, setHint] = useState(true)
 
   useEffect(() => {
+    if (!mountInk) return
     const canvas = canvasRef.current
     if (!canvas) return
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -192,7 +203,7 @@ export default function GardenShanshui() {
     eng.paint(normalizeScene(p.scene, p.text), { text: p.text, source: '示例' }, false)
     const t = setTimeout(() => setHint(false), window.innerWidth < 640 ? 7000 : 14000)
     return () => { clearTimeout(t); eng.destroy(); engRef.current = null; askRef.current?.abort(); clearInterval(phaseRef.current) }
-  }, [])
+  }, [mountInk])
 
   function stopAsk() { askRef.current?.abort(); askRef.current = null; clearInterval(phaseRef.current); setBusy(false) }
 
@@ -248,16 +259,33 @@ export default function GardenShanshui() {
     else setStatus({ text: '这个浏览器不支持网页音频。', busy: false })
   }
 
-  const modeSwitch=<div className="garden-mode" role="group" aria-label="后庭万象">
-    <button type="button" aria-pressed={!city} onClick={()=>setCity(false)}>心象</button>
-    <button type="button" aria-pressed={city} onClick={()=>{setPanel(false);setHint(false);setCity(true)}}>城市</button>
+  function switchMode(next) {
+    if (mode === next) return
+    if (next === 'textbook' && engRef.current?.music.on) {
+      engRef.current.music.stop()
+      setMusicOn(false)
+    }
+    setPanel(false)
+    setHint(false)
+    if (next !== 'textbook') setMountInk(true)
+    setMode(next)
+    const url = new URL(window.location.href)
+    if (next === 'ink') url.searchParams.delete('mode')
+    else url.searchParams.set('mode', next)
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+
+  const modeSwitch = <div className="garden-mode" role="group" aria-label="后庭万象">
+    <button type="button" aria-pressed={mode === 'ink'} onClick={() => switchMode('ink')}>心象</button>
+    <button type="button" aria-pressed={city} onClick={() => switchMode('city')}>城市</button>
+    <button type="button" aria-pressed={textbook} onClick={() => switchMode('textbook')}>课本</button>
   </div>
-  const night = !city && scene?.time === 'night' && scene?.weather !== 'snow'
+  const night = mode === 'ink' && scene?.time === 'night' && scene?.weather !== 'snow'
   const ins = scene ? inscription(scene, `${ganzhi()} 驻地写意`) : null
   const chars = arr => arr.map((c, i) => <span key={i} className="ch" style={{ animationDelay: `${c.d.toFixed(2)}s` }}>{c.ch}</span>)
 
   return (
-    <section className={`rsx${city?' city':''}${night ? ' night' : ''}`} aria-label="驻地后院花园 · 后庭万象">
+    <section className={`rsx${city?' city':textbook?' book':''}${night ? ' night' : ''}`} aria-label="驻地后院花园 · 后庭万象">
       <style>{CSS}</style>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <filter id="rsx-rough" x="-10%" y="-10%" width="120%" height="120%">
@@ -271,7 +299,8 @@ export default function GardenShanshui() {
       <canvas ref={canvasRef} aria-label="一幅实时生成、缓缓展开的水墨山水长卷" />
 
       {city&&<GardenCity musicOn={musicOn} toggleMusic={toggleMusic} modeSwitch={modeSwitch}/>}
-      <Link href="/residency" className="rsx-back">← 驻地</Link>
+      {textbook && <GardenTextbook modeSwitch={modeSwitch} />}
+      {!textbook && <Link href="/residency" className="rsx-back">← 驻地</Link>}
 
       <header className="rsx-brand">
         <p className="eb">Cradle Residency · 后院花园</p>
@@ -316,7 +345,7 @@ export default function GardenShanshui() {
         </section>
       )}
 
-      {!city&&<form className="rsx-dock" onSubmit={onSubmit} autoComplete="off">
+      {mode === 'ink' && <form className="rsx-dock" onSubmit={onSubmit} autoComplete="off">
         {modeSwitch}
         <div className="r1">
           <label htmlFor="rsx-wish" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>写一句话</label>
