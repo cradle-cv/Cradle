@@ -107,3 +107,12 @@ export function riceTab({bar,c}){
    return {key:6-Number(string),fret:fret==null?null:Number(fret)}
  }))
 }
+
+// 《远行》4/4 慢速指弹：单和弦一小节八个八分音符；同小节双和弦各四音。
+const journeyBass={G:6,E:6,B:5,A:5,C:5,D:4,F:6}
+export function journeyTab({bar,c},index,steps=[]){
+ const bass=journeyBass[c[0]]??6
+ const split=(index>0&&steps[index-1].bar===bar)||(index+1<steps.length&&steps[index+1].bar===bar)
+ const pattern=split?[bass,3,2,1]:[bass,3,2,1,2,3,2,1]
+ return pattern.map(string=>[{key:6-string,fret:null}])
+}
