@@ -43,7 +43,7 @@ function Roll({slots,index,piano,go,choose}){
     })}
   </svg>
 }
-export default function CampScore({uid,setSong,size,scale,controls,open,melody,group,api,listener}){
+export default function CampScore({capo,uid,setSong,size,scale,controls,open,melody,group,api,listener}){
   const [src,setSrc]=useState('')
   const [slots,setSlots]=useState([]),[msg,status]=useState(''),[err,error]=useState('')
   const [piano,setPiano]=useState(false),[time,clock]=useState(0),[speed,rate]=useState(1)
@@ -134,7 +134,7 @@ export default function CampScore({uid,setSong,size,scale,controls,open,melody,g
     </div>}
     {view==='music'&&msg&&<p role="status">{msg}</p>}
     {open&&<div hidden={view!=='sheet'}>
-      <CampBook {...{uid,api,listener,size,setSong}} active={view==='sheet'} clip={slots.length?()=>slots.map(v=>v.chord).filter((v,i,a)=>v&&v!==a[i-1]).join(' '):null}/>
+      <CampBook {...{capo,uid,api,listener,size,setSong}} active={view==='sheet'} clip={slots.length?()=>slots.map(v=>v.chord).filter((v,i,a)=>v&&v!==a[i-1]).join(' '):null}/>
     </div>}
     {view==='music'&&current&&<>
       <div className="cf-line">

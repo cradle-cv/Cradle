@@ -82,25 +82,49 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 /* ============================================================
    声音：采样吉他 + 拨弦合成兜底 + 一点房间混响
    ============================================================ */
-function createVoice() {
+function createVoice(report) {
   const bus = new Tone.Gain(0.95)
   const reverb = new Tone.Reverb({ decay: 2.6, preDelay: 0.012, wet: 0.24 })
   const comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.004, release: 0.2 })
-  bus.chain(comp, reverb)
+  const eq=new Tone.EQ3(0,0,0)
+  bus.chain(eq,comp,reverb)
   const gate=new Tone.Gain(1)
   reverb.chain(gate,Tone.getDestination())
   const active=new Set()
   const V = { active, gate, sampler: null, loading: false, cache: new Map(), bus }
-  V.load = () => {
-    if (V.sampler || V.loading) return
-    V.loading = true
-    V.sampler = new Tone.Sampler({ urls: GUITAR_URLS, baseUrl: GUITAR_BASE_URL, release: 1.6, onload: () => { V.loading = false }, onerror: () => {} }).connect(bus)
+  V.configure=([low,mid,high,wet,hold,level])=>{
+    eq.low.rampTo(low,.035);eq.mid.rampTo(mid,.035);eq.high.rampTo(high,.035)
+    bus.gain.rampTo(level/100,.035);reverb.wet.rampTo(wet/100,.035)
+    V.hold=hold/10
+    if(V.sampler)V.sampler.release=Math.min(1.6,V.hold*.55)
+  }
+  V.load = (attempt=0) => {
+    if(V.loading||V.disposed||V.sampler?.loaded)return
+    V.loading=true;report('loading')
+    const token=V.token={}
+    const finish=ok=>{
+      if(V.disposed||token!==V.token||!V.loading)return
+      clearTimeout(V.timer);V.loading=false
+      if(ok){report('ready');return}
+      if(!attempt){V.load(1);return}
+      report('failed')
+    }
+    V.timer=setTimeout(()=>finish(!!V.sampler?.loaded),12000)
+    try{
+      V.sampler?.dispose()
+      V.sampler=new Tone.Sampler({urls:GUITAR_URLS,baseUrl:attempt?'https://cdn.jsdelivr.net/gh/nbrosowsky/tonejs-instruments@master/samples/guitar-acoustic/':GUITAR_BASE_URL,release:Math.min(1.6,V.hold*.55),onload:()=>finish(true),onerror:()=>queueMicrotask(()=>finish(false))}).connect(bus)
+    }catch{finish(false)}
+  }
+  V.preview=capo=>{
+    const now=Tone.immediate()+.025
+    if(V.stopped){gate.gain.rampTo(1,.012);V.stopped=false}
+    ;['C3','E3','G3','C4','E4'].forEach((n,i)=>V.play(Tone.Frequency(n).transpose(capo).toNote(),.6,now+i*.15))
   }
   // Karplus-Strong：采样到之前用它，也用来发闷音
   V.ks = (freq, dampSec) => {
     const key = `${Math.round(freq)}-${dampSec}`
     if (V.cache.has(key)) return V.cache.get(key)
-    const ctx = Tone.getContext(), sr = ctx.sampleRate, len = Math.floor(sr * Math.min(3.2, dampSec + 0.3))
+    const ctx = Tone.getContext(), sr = ctx.sampleRate, len = Math.floor(sr * Math.min(4.4, dampSec + 0.3))
     const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0)
     const N = Math.max(2, Math.round(sr / freq)), ring = new Float32Array(N)
     let pv = 0; for (let i = 0; i < N; i++) { pv = pv * 0.5 + (Math.random() * 2 - 1) * 0.5; ring[i] = pv }
@@ -108,19 +132,19 @@ function createVoice() {
     const damp = Math.pow(0.01, 1 / (freq * dampSec)); let idx = 0, peak = 0
     for (let i = 0; i < len; i++) { const c = ring[idx], n = ring[(idx + 1) % N]; ring[idx] = (c * 0.5 + n * 0.5) * damp; d[i] = c; idx = (idx + 1) % N; if (Math.abs(c) > peak) peak = Math.abs(c) }
     for (let i = 0; i < len; i++) d[i] *= (0.7 / (peak || 1)) * (i < 40 ? i / 40 : 1)
-    const tb = new Tone.ToneAudioBuffer(buf); V.cache.set(key, tb); return tb
+    const tb = new Tone.ToneAudioBuffer(buf); if(V.cache.size>=80)V.cache.delete(V.cache.keys().next().value); V.cache.set(key, tb); return tb
   }
   V.play = (note, vel, when) => {
     const t = when ?? Tone.now()
-    if (V.sampler && V.sampler.loaded) { try { V.sampler.triggerAttackRelease(note, 3, t, vel); return } catch (e) { /* fall through to synthesized note */ } }
+    if (V.sampler && V.sampler.loaded) { try { V.sampler.triggerAttackRelease(note, V.hold, t, vel); return } catch (e) { /* fall through to synthesized note */ } }
     const f = Tone.Frequency(note).toFrequency()
-    const src = new Tone.ToneBufferSource(V.ks(f, 2.4)).connect(bus); active.add(src); src.onended = () => {active.delete(src);src.dispose()}; src.start(t, 0, undefined, vel * 0.9)
+    const src = new Tone.ToneBufferSource(V.ks(f, V.hold*.8)).connect(bus); active.add(src); src.onended = () => {active.delete(src);src.dispose()}; src.start(t, 0, undefined, vel * 0.9)
   }
   V.mute = (openNote, vel, when) => {
     const f = Tone.Frequency(openNote).toFrequency()
     const src = new Tone.ToneBufferSource(V.ks(f, 0.07)).connect(bus); active.add(src); src.onended = () => {active.delete(src);src.dispose()}; src.start(when ?? Tone.now(), 0, undefined, vel * 0.35)
   }
-  V.dispose = () => { try { V.sampler && V.sampler.dispose(); gate.dispose(); reverb.dispose(); comp.dispose(); bus.dispose() } catch (e) {} }
+  V.dispose = () => { V.disposed=true;clearTimeout(V.timer);eq.dispose();try { V.sampler && V.sampler.dispose(); gate.dispose(); reverb.dispose(); comp.dispose(); bus.dispose() } catch (e) {} }
   return V
 }
 
@@ -376,7 +400,7 @@ function ChordGrip({name,shape,shortcut,glow}){
   </aside>
 }
 
-export default function CampfireGuitar({ song,size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
+export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, listener, onBank, practice, onChordPlayed, melody, controls, showFingering = false, disabled = false }) {
 
   const hand = useRef(null)
   const padRef = useRef(null)
@@ -409,7 +433,8 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     renderChord(name)
   },[])
   useEffect(()=>{controls.current=setChord;return ()=>{controls.current=null}},[controls,setChord])
-  const [ready, setReady] = useState('idle')
+  const sound=useRef({mix,capo})
+  useEffect(()=>{sound.current={mix,capo};voiceRef.current?.configure(mix)},[mix,capo])
   const [pad, setPad] = useState(null)
   const [horizontal,setHorizontal]=useState(false)
 
@@ -468,9 +493,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
     if (voiceRef.current && Tone.getContext().state==='running') return voiceRef.current
     try { await Tone.start() } catch (e) { return null }
     if (voiceRef.current) return voiceRef.current
-    const v = createVoice(); voiceRef.current = v; v.load(); setReady('loading')
-    const poll = setInterval(() => { if (v.sampler && v.sampler.loaded) { setReady('ready'); clearInterval(poll) } }, 300)
-    setTimeout(() => clearInterval(poll), 20000)
+    const v=createVoice(setReady);voiceRef.current=v;v.configure(sound.current.mix);v.load()
     return v
   }, [])
   useEffect(() => () => { voiceRef.current && voiceRef.current.dispose(); voiceRef.current = null }, [])
@@ -503,7 +526,7 @@ export default function CampfireGuitar({ song,size,scale,api, listener, onBank, 
       node.animate([{transform:getComputedStyle(node).transform},{transform:'rotate('+((s-2.5)*vel*2.4)+'deg)'},{transform:'rotate(0deg)'}],{duration:270,delay:delay*1000,easing:'ease-out'})
     }
     if (v) { const when = Tone.immediate() + .012 + delay;
-      if(v.stopped){v.gate.gain.rampTo(1,.012,Tone.immediate());v.stopped=false} if (note) v.play(songRef.current?.capo?Tone.Frequency(note).transpose(songRef.current.capo).toNote():note, vel, when); else v.mute(OPEN[s], vel, when) }
+      if(v.stopped){v.gate.gain.rampTo(1,.012,Tone.immediate());v.stopped=false} if (note) v.play(sound.current.capo?Tone.Frequency(note).transpose(sound.current.capo).toNote():note, vel, when); else v.mute(OPEN[s], vel, when) }
     if (note && melody.current?.s!==s) noteHit(s, vel)
   }, [noteHit])
 

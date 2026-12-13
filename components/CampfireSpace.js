@@ -16,6 +16,36 @@ const FONTS = [
   { id: 'sans', label: '黑体', family: '"Noto Sans SC", "Source Han Sans SC", sans-serif' },
 ]
 
+const tones=[['原声民谣',0,0,0,24,30],['温暖木吉他',3,1,-4,12,24],['尼龙模拟',1,2,-7,9,18],['爵士暖音',4,2,-9,8,16],['空灵混响',-2,0,3,48,42]]
+const ranges=[['低音',-10,10],['中音',-10,10],['高音',-10,10],['混响',0,65],['延音',4,50],['琴声',0,100]]
+const original=[...tones[0].slice(1),95]
+function Mixer({mix,save,vol,setVol,source,api,song,capo,change,close}){
+ async function listen(){
+   const v=await api.current?.audio()
+   if(!v)return
+   if(source==='failed')v.load()
+   v.preview(capo)
+ }
+ return <aside className="cf-vol" aria-label="吉他调音台">
+  <header>吉他调音台<button onClick={close} aria-label="关闭调音台">×</button></header>
+  <div>
+    <b>变调夹</b>
+    <button aria-label="降低一品" disabled={!capo} onClick={()=>change(capo-1)}>−</button>
+    <select aria-label="变调夹品位" value={capo} onChange={e=>{change(+e.target.value);e.target.blur()}}>
+     {Array.from({length:13},(_,i)=><option key={i} value={i}>{i?i+' 品':'不夹'}</option>)}
+    </select>
+    <button aria-label="升高一品" disabled={capo===12} onClick={()=>change(capo+1)}>＋</button>
+    <button onClick={()=>change(null)}>{song?'原谱 '+song.capo+' 品':'归零'}</button>
+  </div>
+  <div className="cf-tones">{tones.map(([name,...values])=><button key={name} aria-pressed={values.every((v,i)=>mix[i]===v)} onClick={()=>save([...values,mix[5]])}>{name}</button>)}</div>
+  {ranges.map(([label,min,max],i)=><label key={label}>{label}<input type="range" aria-label={label} min={min} max={max} value={mix[i]} onChange={e=>save(mix.map((v,j)=>j===i?+e.target.value:v))}/><span>{i===4?(mix[i]/10).toFixed(1)+'s':mix[i]+(min<0?' dB':'%')}</span></label>)}
+  <label>火声<input aria-label="篝火音量" type="range" value={Math.round(vol*100)} onChange={e=>setVol(+e.target.value/100)}/><span>{Math.round(vol*100)}%</span></label>
+  <footer><small>{{idle:'未启音',loading:'加载中 · 合成音',ready:'原声采样',failed:'加载失败 · 合成音'}[source]}</small>
+    <button onClick={listen}>{source==='failed'?'重试':'试听'}</button>
+    <button onClick={()=>{save(original);setVol(.5)}}>重置音色</button></footer>
+ </aside>
+}
+
 export default function CampfireSpace() {
   const api=useRef(null),listener=useRef(null)
   const [song,setSong]=useState(null)
@@ -50,6 +80,22 @@ export default function CampfireSpace() {
   const [text, setText] = useState('')
   const [font, setFont] = useState(0)
   const [textColor, setTextColor] = useState('#f5e6d0')
+  const [source,setSource]=useState('idle')
+  const [mix,setMix]=useState(original)
+  const [free,setFree]=useState(0),[override,overrideSong]=useState(null)
+  const currentSong=allowed&&score&&!notes?song:null
+  const capo=currentSong?(override?.song===currentSong?override.fret:currentSong.capo):free
+  function change(fret){
+    if(currentSong)overrideSong(fret===null?null:{song:currentSong,fret})
+    else setFree(fret??0)
+  }
+  useEffect(()=>{
+    try{
+      const saved=JSON.parse(localStorage.getItem('cf.mix.1'))
+      if(Array.isArray(saved)&&saved.length===6&&ranges.every(([,a,b],i)=>Number.isInteger(saved[i])&&saved[i]>=a&&saved[i]<=b))setMix(saved)
+    }catch{}
+  },[])
+  function saveMix(m){setMix(m);try{localStorage.setItem('cf.mix.1',JSON.stringify(m))}catch{}}
   const [vol, setVol] = useState(0.5)
   const [topHover, setTopHover] = useState(false)
   const [deckHover, setDeckHover] = useState(false)
@@ -117,15 +163,15 @@ export default function CampfireSpace() {
       if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNow(); return }
       const focused = document.activeElement
       if (focused && focused.tagName === 'TEXTAREA') return
-      if (e.key === 'Escape') {if(notes)setNotes(false);else {setScore(false);train(false)}}
+      if (e.key === 'Escape') {if(showMixer){setShowMixer(false);return}if(notes)setNotes(false);else {setScore(false);train(false)}}
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   })
 
   return <main className="cf-room">
-    {allowed&&<CampScore uid={account} setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>}
-    <CampfireGuitar song={allowed&&score&&!notes?song:null} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    {allowed&&<CampScore capo={capo} uid={account} setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>}
+    <CampfireGuitar song={currentSong} mix={mix} capo={capo} setReady={setSource} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
@@ -133,10 +179,10 @@ export default function CampfireSpace() {
       <button aria-pressed={practice} onClick={()=>{train(!practice);setNotes(false);setScore(false);setShowMixer(false)}}>练习</button>
       {allowed&&<button aria-pressed={score} onClick={()=>{train(false);setScore(!score);setNotes(false)}}>我的曲谱</button>}
       <button aria-pressed={showFingering} onClick={()=>setShowFingering(!showFingering)}>指法</button>
-      <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>火声</button>
+      <button aria-expanded={showMixer} onClick={()=>setShowMixer(!showMixer)}>调音台{capo?' · '+capo+'品':''}</button>
       <button aria-expanded={notes} onClick={()=>{train(false);setNotes(!notes)}}>手记 {chordSequence.length||''}</button>
     </div>
-    {showMixer&&<label className="cf-vol">火声 <input aria-label="篝火音量" type="range" value={Math.round(vol*100)} onChange={e=>setVol(Number(e.target.value)/100)}/></label>}
+    {showMixer&&<Mixer {...{mix,vol,setVol,source,api,capo,change}} song={currentSong} save={saveMix} close={()=>setShowMixer(false)}/>}
     {notes&&<aside className="cf-notes">
       <header>篝火手记 <button onClick={()=>{saveNow();setNotes(false)}}>收起 ×</button></header>
       <p>{chordSequence.join(' · ')||'弹奏后，和弦会记在这里。'}</p>
@@ -175,7 +221,13 @@ export default function CampfireSpace() {
       .cf-title,.cf-playing,.cf-keys,.cf-tools,.cf-vol{position:fixed;text-shadow:0 2px 5px black;display:flex;align-items:center;z-index:3}
       .cf-title{top:25px;left:50%;transform:translateX(-50%);letter-spacing:5px;font-size:12px;white-space:nowrap}
       .cf-tools,.cf-vol{right:3%;top:14px;border-radius:30px;background:#08121499;border:1px solid #f6d6b12b;padding:0 7px}
-      .cf-vol{top:62px;padding:10px;gap:10px;accent-color:#ffb574}
+      .cf-room .cf-vol{display:block;top:60px;z-index:6;width:min(335px,94vw);max-height:calc(100dvh - 70px);overflow:auto;padding:10px 16px;border-radius:18px;background:#101c1df7;color:#ffead1;accent-color:#ffbc79;box-shadow:0 15px 40px #0007}
+      .cf-vol :is(header,footer,div){display:flex;align-items:center;justify-content:space-between;gap:4px}
+      .cf-vol header{font-size:18px}.cf-vol .cf-tones{flex-wrap:wrap;justify-content:start;margin:12px 0}
+      .cf-room .cf-vol button,.cf-vol select{font-size:13px;padding:4px 8px;border-radius:9px;min-height:30px;background:#ffe5bb10;border:1px solid #ffd69830}
+      .cf-room .cf-vol button[aria-pressed=true]{color:#261805;background:#ffc888;text-shadow:none}
+      .cf-vol label{display:grid;grid-template-columns:38px 1fr 52px;align-items:center;min-height:32px;gap:6px}.cf-vol input{width:100%;min-width:0}.cf-vol span{text-align:right;font:12px monospace}
+      .cf-vol footer{margin:12px 0 3px}.cf-vol small{color:#ffd499}
       .cf-playing,.cf-keys{left:50%;transform:translateX(-50%);white-space:nowrap}
       .cf-playing{bottom:5%;background:#081113a6;border-radius:32px;padding:2px 12px;gap:7px;border:1px solid #ffe5c333;backdrop-filter:blur(9px)}
       .cf-keys{bottom:1%;opacity:.8;font-size:11px;letter-spacing:1px}

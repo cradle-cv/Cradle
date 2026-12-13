@@ -67,7 +67,7 @@ function Lyrics({step,size}){
    {next&&<div style={{fontSize:'.76em',color:'#d1c6b5'}}>{next}</div>}
  </div>
 }
-function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
+function Play({capo,row,setSong,listener,api,size,leave,edit,uid,active}){
  const song=useMemo(()=>parse(row.chart,row.layout),[row])
  const {steps,keys}=song
  const tab=useMemo(()=>row.chart.trim()===rice.trim()?steps.map(riceTab):null,[steps,row.chart])
@@ -161,7 +161,7 @@ function Play({row,setSong,listener,api,size,leave,edit,uid,active}){
     </div>}
     <div className="cf-line">
     {section.length>1&&<select aria-label="选择段落" value={section.filter(n=>n<=i).at(-1)} onChange={e=>{seek(+e.target.value);e.target.blur()}}>{section.map(n=><option key={n} value={n}>{steps[n].part||'起始'}</option>)}</select>}
-    <small>{meta(row.chart,'time')}　{song.capo?'夹 '+song.capo+' 品　':''}{s.bar} / {steps.at(-1).bar} 小节</small></div>
+    <small>{meta(row.chart,'time')}　{capo?'夹 '+capo+' 品　':''}{s.bar} / {steps.at(-1).bar} 小节</small></div>
     <div className={tab?'cb-follow':undefined}>
     {tab&&<Lyrics step={s} size={size}/>}
     <div className="cb-run" style={{'--note':size+'px'}}><button aria-label="上一步" onClick={()=>seek(i-1)}>‹</button>
@@ -218,7 +218,7 @@ function Editor({row,save,cancel,busy}){
  <div className="cb-grid">{keys.map((c,i)=><label key={i}>{c||'空'}<select aria-label={(c||'空')+' 键位'} value={i} onChange={e=>swap(i,+e.target.value)}>{keys.map((other,j)=><option key={j} value={j}>{j>=8?'X'+Math.floor(j/8)+' ':''}{labels[j%8]}{i!==j&&other?' · '+other:''}</option>)}</select></label>)}</div>
  </>
 }
-export default function CampBook({uid,active,setSong,api,listener,size,clip}){
+export default function CampBook({capo,uid,active,setSong,api,listener,size,clip}){
  const [rows,fill]=useState([]),[song,play]=useState(null),[draft,edit]=useState(null),[q,search]=useState('')
  const [err,error]=useState(''),[busy,wait]=useState(false)
  async function task(fn){
@@ -273,7 +273,7 @@ export default function CampBook({uid,active,setSong,api,listener,size,clip}){
  return <div className="cb">
  {err&&<p role="alert">{err}</p>}{busy&&<small>处理中…</small>}
  {draft?<Editor row={draft} save={d=>task(()=>save(d))} cancel={()=>edit(null)} busy={busy}/>:song?
- <Play row={song} {...{active,setSong,api,listener,size,uid,edit}} leave={()=>play(null)}/>:<>
+ <Play capo={capo} row={song} {...{active,setSong,api,listener,size,uid,edit}} leave={()=>play(null)}/>:<>
  <div className="cf-line">
  <label>＋ 导入曲谱<input type="file" multiple aria-label="导入曲谱" disabled={busy} accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.tab,.cho,.pro,.chordpro" onChange={e=>{const files=Array.from(e.target.files);e.target.value='';task(()=>intake(files))}}/></label>
  <button onClick={()=>edit(empty())}>粘贴曲谱</button>
