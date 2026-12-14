@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic'
 import {supabase} from '@/lib/supabase'
 import ResidencyExitButton from '@/components/ResidencyExitButton'
 import CampfireGuitar from '@/components/CampfireGuitar'
+import {voicing} from './campKeys'
 
 const CampScore=dynamic(()=>import('./CampScore'),{ssr:false})
 
@@ -46,6 +47,24 @@ function Mixer({mix,save,vol,setVol,source,api,song,capo,change,close}){
  </aside>
 }
 
+function CapoRitual({capo,change}){
+ const x=capo?22+capo*17.5:12
+ return <aside className="cf-capo-ritual" aria-label={'变调夹 '+(capo?capo+' 品':'未夹')}>
+  <div className="cf-capo-top"><button title="减号键降一品" aria-label="降低变调夹一品" disabled={capo===0} onClick={()=>change(capo-1)}>−</button><span key={capo} className="cf-capo-mark">CAPO {capo?capo+' 品':'OPEN'}</span><button title="等号键升一品" aria-label="升高变调夹一品" disabled={capo===12} onClick={()=>change(capo+1)}>＋</button></div>
+  <svg viewBox="0 0 260 64" width="100%" aria-hidden="true">
+   <defs><linearGradient id="cfCapoWood"><stop stopColor="#49311f"/><stop offset="1" stopColor="#201a15"/></linearGradient><linearGradient id="cfCapoMetal"><stop stopColor="#fce6bd"/><stop offset=".45" stopColor="#bda478"/><stop offset="1" stopColor="#54452e"/></linearGradient></defs>
+   <rect x="20" y="8" width="231" height="42" rx="5" fill="url(#cfCapoWood)" stroke="#b69a64"/>
+   {Array.from({length:13},(_,i)=><g key={i}><path d={'M'+(25+i*17.5)+' 8v42'} stroke={i===0?'#ecd2a6':'#a58965'} strokeWidth={i===0?3:1}/>{i>0&&<text x={16+i*17.5} y="62" textAnchor="middle" fill="#d6bb93" fontSize="8">{i}</text>}</g>)}
+   {Array.from({length:6},(_,i)=><path key={i} d={'M20 '+(13+i*6.5)+'h231'} stroke="#f2d9ae" strokeWidth={1.25-i*.12} opacity=".83"/>)}
+   <g style={{transform:'translateX('+x+'px)',transition:'transform .32s cubic-bezier(.2,.8,.2,1), opacity .2s',opacity:capo?1:.23}}>
+    <rect x="-6" y="3" width="12" height="52" rx="4" fill="url(#cfCapoMetal)" stroke="#ffdf9a"/>
+    <rect x="-3" y="9" width="6" height="40" rx="2" fill="#29231e"/>
+    <path d="M0 4 Q14 -2 14 12 L14 41 Q14 51 5 55" fill="none" stroke="#bca27d" strokeWidth="3"/>
+   </g>
+  </svg>
+  <small>− 降一品 · = / ＋ 升一品</small>
+ </aside>
+}
 export default function CampfireSpace() {
   const api=useRef(null),listener=useRef(null)
   const [song,setSong]=useState(null)
@@ -86,6 +105,7 @@ export default function CampfireSpace() {
   const currentSong=allowed&&score&&!notes?song:null
   const capo=currentSong?(override?.song===currentSong?override.fret:currentSong.capo):free
   function change(fret){
+    if(fret!==null)fret=Math.max(0,Math.min(12,Math.round(Number(fret)||0)))
     if(currentSong)overrideSong(fret===null?null:{song:currentSong,fret})
     else setFree(fret??0)
   }
@@ -103,6 +123,8 @@ export default function CampfireSpace() {
   const [saved, setSaved] = useState(null)
 
   const [chordSequence, setChordSequence] = useState([])
+  const [chosenNote,setChosenNote]=useState(-1),[noteEdit,setNoteEdit]=useState(''),[noteMsg,setNoteMsg]=useState('')
+  const notesLoaded=useRef(false)
   const [showFingering, setShowFingering] = useState(true)
   const [isPlayingMode, setIsPlayingMode] = useState(true)
 
@@ -111,6 +133,7 @@ export default function CampfireSpace() {
       const s = localStorage.getItem('campfire_text'); if (s) setText(s)
       const f = localStorage.getItem('campfire_font'); if (f) setFont(parseInt(f))
       const c = localStorage.getItem('campfire_color'); if (c) setTextColor(c)
+      const seq=JSON.parse(localStorage.getItem('campfire_chords_v2')||'[]');if(Array.isArray(seq))setChordSequence(seq.filter(v=>v&&voicing(v.name)&&Number.isInteger(v.capo)&&v.capo>=0&&v.capo<=12).slice(-64))
     } catch (e) {}
   }, [])
 
@@ -119,20 +142,31 @@ export default function CampfireSpace() {
     return () => clearInterval(t)
   }, [text])
 
+  useEffect(()=>{if(!notesLoaded.current){notesLoaded.current=true;return}try{localStorage.setItem('campfire_chords_v2',JSON.stringify(chordSequence))}catch{}},[chordSequence])
   useEffect(() => { try { localStorage.setItem('campfire_font', String(font)) } catch (e) {} }, [font])
   useEffect(() => { try { localStorage.setItem('campfire_color', textColor) } catch (e) {} }, [textColor])
 
   function saveNow() { try { localStorage.setItem('campfire_text', text); setSaved(new Date()) } catch (e) {} }
   function exportTxt() {
     if (!text.trim() && chordSequence.length === 0) return
-    const header = chordSequence.length > 0 ? `${chordSequence.join(' · ')}\n火前，${new Date().toLocaleDateString('zh-CN')}\n\n---\n\n` : ''
+    const header = chordSequence.length > 0 ? `${chordSequence.map(v=>v.name+(v.capo?' (夹'+v.capo+')':'')).join(' · ')}\n火前，${new Date().toLocaleDateString('zh-CN')}\n\n---\n\n` : ''
     const content = header + (text || '')
     const b = new Blob([content], { type: 'text/plain;charset=utf-8' })
     const u = URL.createObjectURL(b)
     const a = document.createElement('a'); a.href = u; a.download = `campfire_${new Date().toISOString().slice(0,10)}.txt`; a.click(); URL.revokeObjectURL(u)
   }
 
-  function clearSequence() { setChordSequence([]) }
+  function clearSequence() { setChordSequence([]);setChosenNote(-1);setNoteMsg('') }
+  async function auditionNote(v,i){
+    setChosenNote(i);setNoteEdit(v.name);setNoteMsg('')
+    try{if(!await api.current?.audition?.(v.name,null,v.capo))setNoteMsg('声音尚未准备好，请再试。')}catch{setNoteMsg('试听失败，请检查声音权限。')}
+  }
+  function reviseNote(){
+    const name=noteEdit.trim().replaceAll('♯','#').replaceAll('♭','b')
+    if(!voicing(name)){setNoteMsg('无法识别此和弦，请核对名称。');return}
+    setChordSequence(seq=>seq.map((v,i)=>i===chosenNote?{...v,name}:v))
+    setNoteMsg('已更换，可以再次点击试听。')
+  }
 
   useEffect(() => {
     const audio = new Audio('/audio/campfire.mp3')
@@ -148,13 +182,13 @@ export default function CampfireSpace() {
   useEffect(() => { if (audioRef.current) audioRef.current.volume = vol }, [vol])
 
   // 弹出一个和弦就记进和弦行：换了和弦，或同一个和弦隔了两秒以上再弹，才记一笔
-  const onChordPlayed = useCallback(name => {
+  const onChordPlayed = useCallback((name,fret=0) => {
     const now = performance.now()
     setChordSequence(seq => {
       const last = seq[seq.length - 1]
-      if (last === name && now - lastChordAtRef.current < 2000) { lastChordAtRef.current = now; return seq }
+      if (last?.name === name && last?.capo === fret && now - lastChordAtRef.current < 2000) { lastChordAtRef.current = now; return seq }
       lastChordAtRef.current = now
-      return [...seq, name].slice(-64)
+      return [...seq, {name,capo:fret}].slice(-64)
     })
   }, [])
 
@@ -162,7 +196,8 @@ export default function CampfireSpace() {
     const handler = (e) => {
       if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNow(); return }
       const focused = document.activeElement
-      if (focused && focused.tagName === 'TEXTAREA') return
+      if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey||focused?.isContentEditable||focused?.closest?.('textarea,input,select,dialog[open]')||document.querySelector('dialog[open]'))return
+      if((e.code==='Minus'||e.code==='Equal')&&!e.repeat){e.preventDefault();change(capo+(e.code==='Equal'?1:-1));return}
       if (e.key === 'Escape') {if(showMixer){setShowMixer(false);return}if(notes)setNotes(false);else {setScore(false);train(false)}}
     }
     window.addEventListener('keydown', handler)
@@ -172,6 +207,7 @@ export default function CampfireSpace() {
   return <main className="cf-room">
     {allowed&&<CampScore capo={capo} uid={account} setSong={setSong} size={size} scale={scale} group={group} api={api} listener={listener} open={score&&!notes} controls={controls} melody={melody}/>}
     <CampfireGuitar song={currentSong} mix={mix} capo={capo} setReady={setSource} size={size} scale={scale} api={api} listener={listener} onBank={onBank} practice={practice} controls={controls} melody={melody} onChordPlayed={onChordPlayed} showFingering={showFingering} disabled={notes}/>
+    <CapoRitual capo={capo} change={change}/>
     <ResidencyExitButton theme="dark"/>
     <div className="cf-title">CAMPFIRE　·　篝火</div>
     <div className="cf-tools">
@@ -185,7 +221,9 @@ export default function CampfireSpace() {
     {showMixer&&<Mixer {...{mix,vol,setVol,source,api,capo,change}} song={currentSong} save={saveMix} close={()=>setShowMixer(false)}/>}
     {notes&&<aside className="cf-notes">
       <header>篝火手记 <button onClick={()=>{saveNow();setNotes(false)}}>收起 ×</button></header>
-      <p>{chordSequence.join(' · ')||'弹奏后，和弦会记在这里。'}</p>
+      <div className="cf-note-chords">{chordSequence.length?chordSequence.map((v,i)=><button key={i} aria-pressed={chosenNote===i} onClick={()=>auditionNote(v,i)} title={'试听 '+v.name+' · '+v.capo+' 品'}>{i+1}. {v.name}{v.capo?<small> 夹{v.capo}</small>:null}</button>):<p>弹奏后，和弦会记在这里。</p>}</div>
+      {chosenNote>=0&&chordSequence[chosenNote]&&<div className="cf-note-edit"><input aria-label="修正记录和弦" value={noteEdit} onChange={e=>setNoteEdit(e.target.value)}/><button onClick={reviseNote}>替换</button><button onClick={()=>{setChordSequence(seq=>seq.filter((_,i)=>i!==chosenNote));setChosenNote(-1);setNoteMsg('已删除')}}>删除此项</button></div>}
+      {noteMsg&&<small role="status">{noteMsg}</small>}
       <button onClick={clearSequence}>清空和弦</button>
       <textarea aria-label="歌词" value={text} onChange={e=>setText(e.target.value)} style={{color:textColor,fontFamily:FONTS[font]?.family}} placeholder="火前，先有旋律，再有词。"/>
       <div>{FONTS.map((f,i)=><button key={i} aria-pressed={font===i} onClick={()=>setFont(i)}>{f.label}</button>)} <input type="color" aria-label="文字颜色" value={textColor} onChange={e=>setTextColor(e.target.value)}/></div>
@@ -308,7 +346,12 @@ export default function CampfireSpace() {
       @media(max-width:800px){.cf-dial{right:3%}.cf-grip{align-self:end;width:167px;padding:5px}.cf-dial button{min-width:25px}.cf-banks{font-size:13px}}
       @media(max-aspect-ratio:4/5){.cf-room .cf-dial{right:3%;width:min(38vw,21dvh)}.cf-grip{width:min(40vw,175px);margin-top:5px}.cf-grip strong{font-size:15px}.cf-grip small{font-size:11px}.cf-grip svg{width:55%;max-height:12dvh}}
       @media(max-height:540px) and (orientation:landscape){.cf-dial{right:4%;top:52px;width:min(22vw,30dvh)}.cf-grip{position:absolute;right:100%;top:0;width:148px;padding:4px}.cf-grip strong{font-size:16px}.cf-grip svg{max-height:25dvh}}
-      @media(prefers-reduced-motion:reduce){.cf-light{animation:none}}
+      .cf-capo-ritual{position:fixed;bottom:12%;left:3%;width:min(245px,32vw);z-index:3;background:#0b1519dc;border:1px solid #f6d6b144;border-radius:13px;padding:6px 10px;text-align:center;box-shadow:0 8px 26px #0006;color:#f6d6b1}
+      .cf-capo-top{display:flex;justify-content:space-between;align-items:center;gap:4px}.cf-capo-top button{min-height:27px!important;padding:0 8px!important;font-size:18px}.cf-capo-top button:disabled{opacity:.3}.cf-capo-mark{font:600 13px monospace;letter-spacing:1px;animation:cfCapoFlash .45s ease-out}.cf-capo-ritual small{font-size:10px;opacity:.75}.cf-capo-ritual svg{display:block}
+      @keyframes cfCapoFlash{from{color:#fff6dc;text-shadow:0 0 12px #ffaf56}to{color:#f6d6b1}}
+      .cf-note-chords{display:flex;flex-wrap:wrap;gap:5px;max-height:26%;overflow:auto}.cf-note-chords button{border:1px solid #e7cda744;border-radius:7px;background:#ffffff08;font-family:monospace}.cf-note-chords button[aria-pressed=true]{background:#ffcf8a22;border-color:#ffcf8a}.cf-note-edit{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.cf-note-edit input{min-width:0;flex:1;background:#ffffff0c;border:1px solid #e7cda744;border-radius:7px;color:inherit;padding:8px}
+      @media(max-width:600px){.cf-capo-ritual{left:2%;bottom:11%;width:min(165px,42vw);padding:3px 5px}.cf-capo-ritual small{font-size:9px}.cf-capo-mark{font-size:11px}}
+      @media(prefers-reduced-motion:reduce){.cf-light,.cf-capo-mark{animation:none}.cf-capo-ritual svg g{transition:none!important}}
     `}</style>
   </main>
 }

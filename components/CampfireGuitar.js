@@ -544,7 +544,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
   const noteHit = useCallback((s, vel) => {
     const now = performance.now(), st = strokeRef.current
     st.hits = st.hits.filter(h => now - h < 320); st.hits.push(now)
-    if (!practice&&onChordPlayed) onChordPlayed(chordRef.current)
+    if (!practice&&onChordPlayed) onChordPlayed(chordRef.current,sound.current.capo)
     if (st.hits.length >= 4 && vel > 0.7) {
       const g = geo.current
       for (let k = 0; k < 5; k++) sparks.current.push({ x: g.w * (0.3 + Math.random() * 0.5), y: g.ys[s] ?? g.h / 2, vx: (Math.random() - 0.5) * 30, vy: -40 - Math.random() * 60, life: 1 })
@@ -663,6 +663,21 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         setChord(name)
       },
       audio:ensureAudio,
+      // Pure audition: do not change the selected chord, record a note, or invoke the grading listener.
+      async audition(name,pattern=null,fret=null){
+        const shape=CHORD_LIB[name]||voicing(name)
+        if(!shape)return false
+        const v=await ensureAudio()
+        if(!v)return false
+        if(v.stopped){v.gate.gain.rampTo(1,.012,Tone.immediate());v.stopped=false}
+        const shift=fret==null?sound.current.capo:Math.max(0,Math.min(12,fret))
+        const valid=shape.notes.map((n,i)=>n?i:null).filter(i=>i!==null)
+        const order=Array.isArray(pattern)?pattern.filter(i=>valid.includes(i)):valid
+        const now=Tone.immediate()+.025,spacing=Array.isArray(pattern)?.28:.032
+        order.forEach((i,j)=>v.play(shift?Tone.Frequency(shape.notes[i]).transpose(shift).toNote():shape.notes[i],j===0?.78:.60,now+j*spacing))
+        light(valid)
+        return order.length>0
+      },
       playStrings(name,strings){
         setChord(name)
         strings.forEach(key=>single(Number(key),true))
@@ -703,7 +718,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         selectBank(0,false)
       }
     }
-  },[ensureAudio,selectBank,setChord,single,strum,silence])
+  },[ensureAudio,selectBank,setChord,single,strum,silence,light])
 
   const navigateBank=useCallback(action=>{
     const active=songRef.current

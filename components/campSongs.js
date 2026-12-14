@@ -53,9 +53,9 @@ export function parse(chart,layout=[]){
 const bucket=supabase.storage.from('campfire-scores')
 const table=()=>supabase.from('campfire_songs')
 async function check(p){const {error,data}=await p;if(error)throw error;return data}
-export async function list(uid){
-
- return check(table().select('id,title,favorite,touched').eq('owner_id',uid).order('touched',{ascending:false}))
+export async function list(uid,mode='guided'){
+ const query=table().select('id,title,favorite,touched').eq('owner_id',uid)
+ return check((mode==='free'?query.like('chart','{mode: free}%'):query.not('chart','like','{mode: free}%')).order('touched',{ascending:false}))
 }
 export async function get(uid,id){
 

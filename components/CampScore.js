@@ -1,5 +1,6 @@
 'use client'
 import CampBook from './CampBook'
+import FreeBook from './CampFreeBook'
 import CampPractice,{FontSize} from './CampPractice'
 import {useState,useEffect,useRef} from 'react'
 import {pitch,tuning} from './campKeys'
@@ -118,14 +119,16 @@ export default function CampScore({capo,uid,setSong,size,scale,controls,open,mel
     a.href=URL.createObjectURL(new Blob(['篝火 · 每格 0.125 秒，连续相同音为延音参考\n'+rows.join('\n')],{type:'text/plain;charset=utf-8'}))
     a.download=piano?'钢琴旋律.txt':'吉他六线谱.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
-  return <aside className="cf-score" hidden={!open} aria-label="我的曲谱">
+  return <><aside className="cf-score" hidden={!open} aria-label="我的曲谱">
     <div className="cf-line">
-      <button aria-pressed={view==='sheet'} onClick={()=>{audio.current?.pause();setView('sheet')}}>我的曲谱</button>
+      <button aria-pressed={view==='sheet'} onClick={()=>{audio.current?.pause();setView('sheet')}}>练习谱</button>
+      <button aria-pressed={view==='free'} onClick={()=>{audio.current?.pause();setView(view==='free'?'sheet':'free')}}>自由谱</button>
       <label>♫ 音乐扒谱<input type="file" aria-label="上传音乐" accept="audio/*" onChange={e=>{analyze(e.target.files[0]);e.target.value=''}}/></label>
       <button aria-pressed={view==='course'} onClick={()=>{audio.current?.pause();setView(view==='course'?'sheet':'course')}}>{view==='course'?'收起练习':'和弦练习'}</button>
       {src&&<button onClick={()=>setView(view==='music'?'sheet':'music')}>{view==='music'?'收起扒谱':'看扒谱'}</button>}
       <FontSize size={size} scale={scale}/>
     </div>
+    {view==='free'&&<small>自由谱浮窗 · 不计分 · 可拖动、缩放</small>}
     {err&&<p role="alert">{err}</p>}
     {open&&view==='course'&&group&&<CampPractice size={size} scale={scale} group={group} api={api} listener={listener}/>}
     {src&&<div className="cf-line" style={{display:view==='music'?'flex':'none'}}>
@@ -150,4 +153,6 @@ export default function CampScore({capo,uid,setSong,size,scale,controls,open,mel
       <small>旋律参考谱，超出音域移八度。辅助按品时按所示数字拨旋律，混音请听辨校正。</small>
     </>}
   </aside>
+  {open&&view==='free'&&<FreeBook uid={uid} api={api} controls={controls} setSong={setSong} capo={capo} close={()=>setView('sheet')}/>}
+  </>
 }
