@@ -2,7 +2,7 @@
 import {labels} from './campKeys'
 import {useEffect,useRef,useState} from 'react'
 
-const grip={C:'W',G:'S',Am:'D',F:'A',Dm:'AS',Em:'SD',Cm:'WA',Bm:'WD',Cmaj7:'⇧W',Fmaj7:'⇧A',G7:'⇧S',Am7:'⇧D',Dm7:'⇧AS',Em7:'⇧SD',Cm7:'⇧WA',Bm7:'⇧WD'}
+const grip={C:'W',Dm:'WD',Em:'D',F:'SD',G:'S',Am:'AS',Bm:'A',Cm:'WA',Cmaj7:'⇧W',Dm7:'⇧WD',Em7:'⇧D',Fmaj7:'⇧SD',G7:'⇧S',Am7:'⇧AS',Bm7:'⇧A',Cm7:'⇧WA'}
 const signs={'6':'↓','7':'↑','9':'止','.':'休'}
 const category=['左手','右手','合练']
 const lessons=[]
@@ -15,7 +15,7 @@ function lesson(hand,title,tip,bpm,chords,pattern='',sub=1,beats=4){
 }
 lesson(0,'四个方向','先松开上一个键，再按下一个。只换和弦，右手休息。',54,'C F G Am C G F C')
 lesson(0,'两指落位','两键按下要有重叠。松开后和弦会保留，别一直攥着。',48,'Dm Em Bm Cm Dm Em Bm Cm')
-lesson(0,'共同指','从 A 到 AS，再回到 A。回到单键时两指松开，重新按 A。',52,'F Dm F Cm G Em G Dm')
+lesson(0,'共同指','先练 F（SD）与 Dm（WD）的方向切换，再练 G（S）与 Em（D）。',52,'F Dm F Cm G Em G Dm')
 lesson(0,'顺阶听感','先听示范。记住从明亮到柔和，再回到 C 的感觉。',58,'C Dm Em F G Am G C')
 lesson(0,'松开 Shift','⇧ 表示按住 Shift。先按方向键，再按 Shift。下一拍松开 Shift 并换方向。',52,'C Cmaj7 F Fmaj7 Am Am7 G G7')
 lesson(0,'爵士的回家路','持续按住 Shift，练习二级、五级、一级。切换斜向时先松开方向键。',46,'Dm7 G7 Cmaj7 Am7 Dm7 G7 Cmaj7 Fmaj7')
@@ -61,7 +61,7 @@ function judge(run,action,chord,now){
 }
 
 // 按各组的和弦轮位置编排主、属、关系小调、下属及二级。
-const degrees={live:[0,4,2,6,5],C:[0,1,2,4,5],G:[0,1,2,4,5],D:[0,1,2,4,5],A:[0,4,2,6,5],folk:[0,3,2,1,4]}
+const degrees={G:[4,1,2,0,5],swing:[4,1,2,0,5],D:[1,5,6,4,2],A:[5,2,3,1,6],blue:[5,2,3,1,6],E:[2,6,7,5,3],F:[3,0,1,6,4],minorA:[5,2,3,1,6],minorC:[0,4,5,3,1]}
 const arrangements=[
   ['远行','I V vi IV','6.67.767',2,4,62,'切分扫弦，第三拍留空。'],
   ['灯下','I vi IV V','03435343',2,4,56,'听低音移动，高音保持均匀。'],
@@ -69,7 +69,7 @@ const arrangements=[
   ['归途','I vi ii V I IV V I','0667',1,4,68,'每小节先拨低音，以轻上扫收尾。']
 ]
 function generate(group){
-  const names=(degrees[group.id]??[0,1,2,4,5]).map(i=>group.chords[i])
+  const names=(degrees[group.id]??[0,4,5,3,1]).map(i=>group.chords[i])
   const scale=Object.fromEntries(['I','V','vi','IV','ii'].map((k,i)=>[k,names[i]]))
   return arrangements.map(([title,form,pattern,sub,beats,bpm,tip])=>{
     if(group.id==='power'&&group.chords[0]==='C5'&&(pattern.includes('3')||pattern.includes('4'))){

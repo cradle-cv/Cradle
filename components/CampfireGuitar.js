@@ -6,7 +6,7 @@
 // 音色用民谣吉他采样（tonejs-instruments），采样没加载好之前用 Karplus-Strong 拨弦合成顶上，第一下就有声音。
 
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { pitch as noteName, tuning, direction, labels, voicing, bankKeys, stringIndex } from './campKeys'
+import { pitch as noteName, tuning, direction, labels, voicing, chordTypes, bankKeys, bankNavigation, bankDestination, stringIndex } from './campKeys'
 import CampPractice from './CampPractice'
 import * as Tone from 'tone'
 
@@ -39,37 +39,74 @@ const CHORD_LIB = {
   Dsus2: { shape: 'xx0230', notes: [null, null, 'D3', 'A3', 'D4', 'E4'] },
   Asus2: { shape: 'x02200', notes: [null, 'A2', 'E3', 'A3', 'B3', 'E4'] },
 }
+// W begins at C; the following six positions follow the natural root letters clockwise.
 export const CHORD_GROUPS = [
-  { id:'live', label:'八向', chords:['C','Bm','Am','Em','G','Dm','F','Cm'] },
-  { id: 'C', label: 'C 调', chords: ['C', 'G', 'Am', 'Em', 'F', 'Dm','Am7','Cadd9'] },
-  { id: 'G', label: 'G 调', chords: ['G', 'D', 'Em', 'Bm', 'C', 'Am','Em7','Dsus4'] },
-  { id: 'D', label: 'D 调', chords: ['D', 'A', 'Bm', 'F#m', 'G', 'Em','Dsus2','Asus2'] },
-  { id:'A', label:'A 调', chords:['A','B','F#m','C#m','E','Bm','D','G#m'] },
-  { id: 'folk', label: '夜色', chords: ['G', 'Cadd9', 'Em7', 'Dsus4', 'Am7', 'Dsus2','Asus2','F'] },
-  {id:'power',label:'摇滚五度',chords:["C5","G5","A5","E5","F5","D5","B5","Bb5"]},
-  {id:'jazz',label:'爵士 C',chords:["Cmaj7","G7","Am7","Em7","Fmaj7","Dm7","Bm7b5","A7"]},
-  {id:'blue',label:'蓝调 A',chords:["A7","E7","F#m7","C#7","D7","Bm7","B7","G7"]},
-  {id:'E',label:'E 调',chords:["E","B7","C#m","G#m","A","F#m","D#m7b5","B"]},
-  {id:'F',label:'F 调',chords:["F","C7","Dm","Am","Bb","Gm","Em7b5","C"]},
-  {id:'swing',label:'爵士 G',chords:["Gmaj7","D7","Em7","Bm7","Cmaj7","Am7","F#m7b5","B7"]},
-  {id:'custom',label:'自定义',chords:['C','Am7','Am','Em','G','D6','Fmaj7','G6']},
+  {"id":"live","label":"八向","chords":["C","Dm","Em","F","G","Am","Bm","Cm"]},
+  {"id":"C","label":"C 调","chords":["C","Dm","Em","F","G","Am","Bdim","Cadd9"]},
+  {"id":"G","label":"G 调","chords":["C","D","Em","F#dim","G","Am","Bm","G7"]},
+  {"id":"D","label":"D 调","chords":["C","D","Em","F#m","G","A","Bm","C#dim"]},
+  {"id":"A","label":"A 调","chords":["C","D","E","F#m","G#dim","A","Bm","C#m"]},
+  {"id":"E","label":"E 调","chords":["C","D#dim","E","F#m","G#m","A","B","C#m"]},
+  {"id":"F","label":"F 调","chords":["C","Dm","Edim","F","Gm","Am","Bb","C7"]},
+  {"id":"minorA","label":"A 小调","chords":["C","Dm","Em","F","G","Am","Bdim","E7"]},
+  {"id":"minorC","label":"C 小调","chords":["Cm","Ddim","Eb","Fm","Gm","Ab","Bb","G7"]},
+  {"id":"folk","label":"夜色","chords":["Cadd9","Dsus4","Em7","Fmaj7","G","Am7","Bm7","Asus2"]},
+  {"id":"jazz","label":"爵士 C","chords":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7b5","A7"]},
+  {"id":"swing","label":"爵士 G","chords":["Cmaj7","D7","Em7","F#m7b5","Gmaj7","Am7","Bm7","B7"]},
+  {"id":"blue","label":"蓝调 A","chords":["C7","D7","E7","F7","G7","A7","B7","C#7"]},
+  {"id":"major","label":"大三和弦","chords":["C","D","E","F","G","A","B","Bb"]},
+  {"id":"minor","label":"小三和弦","chords":["Cm","Dm","Em","Fm","Gm","Am","Bm","Bbm"]},
+  {"id":"power","label":"摇滚五度","chords":["C5","D5","E5","F5","G5","A5","B5","Bb5"]},
+  {"id":"dom7","label":"属七与九和弦","chords":["C7","D7","E7","F7","G7","A7","B7","Bb7"]},
+  {"id":"maj7","label":"大七与大九","chords":["Cmaj7","Dmaj7","Emaj7","Fmaj7","Gmaj7","Amaj7","Bmaj7","Bbmaj7"]},
+  {"id":"min7","label":"小七与小九","chords":["Cm7","Dm7","Em7","Fm7","Gm7","Am7","Bm7","Bbm7"]},
+  {"id":"add9","label":"Add9 / mAdd9","chords":["Cadd9","Dadd9","Eadd9","Fadd9","Gadd9","Aadd9","Badd9","Bbadd9"]},
+  {"id":"add11","label":"Add11 / mAdd11","chords":["Cadd11","Dadd11","Eadd11","Fadd11","Gadd11","Aadd11","Badd11","Bbadd11"]},
+  {"id":"sus","label":"Sus2 / Sus4","chords":["Csus2","Dsus2","Esus2","Fsus2","Gsus2","Asus2","Bsus2","Bbsus2"]},
+  {"id":"six","label":"六和弦 / 6·9","chords":["C6","D6","E6","F6","G6","A6","B6","Bb6"]},
+  {"id":"dim","label":"减三 / 减七","chords":["Cdim","Ddim","Edim","Fdim","Gdim","Adim","Bdim","Bbdim"]},
+  {"id":"altered","label":"变化属和弦","chords":["C7b9","D7b9","E7b9","F7b9","G7b9","A7b9","B7b9","Bb7b9"]},
+  {"id":"extended","label":"十一 / 十三","chords":["C11","D11","E11","F11","G11","A11","B11","Bb11"]},
+  {"id":"minorExt","label":"小十一 / 小十三","chords":["Cm11","Dm11","Em11","Fm11","Gm11","Am11","Bm11","Bbm11"]},
+  {"id":"majorExt","label":"大九 / 大十三","chords":["Cmaj9","Dmaj9","Emaj9","Fmaj9","Gmaj9","Amaj9","Bmaj9","Bbmaj9"]},
+  {"id":"aug","label":"增三 / 属七升五","chords":["Caug","Daug","Eaug","Faug","Gaug","Aaug","Baug","Bbaug"]},
+  {"id":"minorSix","label":"小六 / 小大七","chords":["Cm6","Dm6","Em6","Fm6","Gm6","Am6","Bm6","Bbm6"]},
+  {"id":"halfDim","label":"半减七 / 属七降五","chords":["Cm7b5","Dm7b5","Em7b5","Fm7b5","Gm7b5","Am7b5","Bm7b5","Bbm7b5"]},
+  {"id":"custom","label":"自定义","chords":["C","Dm","Em","F","G","Am","Bm","Cm"]}
 ]
-
-// 每个位置的扩展和弦与基础和弦同根音。
 const extensions={
-  custom:['Cmaj7','A7','Asus2','Em7','G7','Dm7','F','D7'],
-  power:["C7","G7","Am7","Em7","Fmaj7","Dm7","Bm7","Bb7"],
-  jazz:["C","G","Am","Em","F","Dm","Bm","Am7"],
-  blue:["A","E","F#m","C#m","D","Bm","B","G"],
-  E:["Emaj7","B","C#m7","G#m7","Amaj7","F#m7","D#m","Bm7"],
-  F:["Fmaj7","C","Dm7","Am7","Bbmaj7","Gm7","Em","Cmaj7"],
-  swing:["G","D","Em","Bm","C","Am","F#m","B"],
-  live:['Cmaj7','Bm7','Am7','Em7','G7','Dm7','Fmaj7','Cm7'],
-  C:['Cmaj7','G7','Am7','Em7','Fmaj7','Dm7','A7','C7'],
-  G:['Gmaj7','D7','Em7','Bm7','Cmaj7','Am7','E7','Dmaj7'],
-  D:['Dmaj7','A7','Bm7','F#m7','Gmaj7','Em7','D7','Amaj7'],
-  A:['Amaj7','B7','F#m7','C#m7','E7','Bm7','Dmaj7','G#m7'],
-  folk:['G7','Cmaj7','E7','D7','A7','Dm7','Am','Fmaj7']
+  "live":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7","Cm7"],
+  "C":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7b5","C6/9"],
+  "G":["Cmaj7","D7","Em7","F#m7b5","Gmaj7","Am7","Bm7","Gadd9"],
+  "D":["Cmaj7","Dmaj7","Em7","F#m7","Gmaj7","A7","Bm7","C#m7b5"],
+  "A":["Cmaj7","Dmaj7","E7","F#m7","G#m7b5","Amaj7","Bm7","C#m7"],
+  "E":["Cmaj7","D#m7b5","Emaj7","F#m7","G#m7","Amaj7","B7","C#m7"],
+  "F":["C7","Dm7","Em7b5","Fmaj7","Gm7","Am7","Bbmaj7","C9"],
+  "minorA":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7b5","E7b9"],
+  "minorC":["Cm7","Dm7b5","Ebmaj7","Fm7","Gm7","Abmaj7","Bb7","G7b9"],
+  "folk":["Cmaj9","Dsus2","Em9","Fadd9","Gadd9","Am9","Bm9","A7sus4"],
+  "jazz":["Cmaj9","Dm9","Em9","Fmaj9","G9","Am9","Bm7b5","A7b9"],
+  "swing":["Cmaj9","D9","Em9","F#m7b5","Gmaj9","Am9","Bm9","B7b9"],
+  "blue":["C9","D9","E9","F9","G9","A9","B9","C#9"],
+  "major":["Cmaj7","Dmaj7","Emaj7","Fmaj7","Gmaj7","Amaj7","Bmaj7","Bbmaj7"],
+  "minor":["Cm7","Dm7","Em7","Fm7","Gm7","Am7","Bm7","Bbm7"],
+  "power":["C7","D7","E7","F7","G7","A7","B7","Bb7"],
+  "dom7":["C9","D9","E9","F9","G9","A9","B9","Bb9"],
+  "maj7":["Cmaj9","Dmaj9","Emaj9","Fmaj9","Gmaj9","Amaj9","Bmaj9","Bbmaj9"],
+  "min7":["Cm9","Dm9","Em9","Fm9","Gm9","Am9","Bm9","Bbm9"],
+  "add9":["Cmadd9","Dmadd9","Emadd9","Fmadd9","Gmadd9","Amadd9","Bmadd9","Bbmadd9"],
+  "add11":["Cmadd11","Dmadd11","Emadd11","Fmadd11","Gmadd11","Amadd11","Bmadd11","Bbmadd11"],
+  "sus":["Csus4","Dsus4","Esus4","Fsus4","Gsus4","Asus4","Bsus4","Bbsus4"],
+  "six":["C6/9","D6/9","E6/9","F6/9","G6/9","A6/9","B6/9","Bb6/9"],
+  "dim":["Cdim7","Ddim7","Edim7","Fdim7","Gdim7","Adim7","Bdim7","Bbdim7"],
+  "altered":["C7#9","D7#9","E7#9","F7#9","G7#9","A7#9","B7#9","Bb7#9"],
+  "extended":["C13","D13","E13","F13","G13","A13","B13","Bb13"],
+  "minorExt":["Cm13","Dm13","Em13","Fm13","Gm13","Am13","Bm13","Bbm13"],
+  "majorExt":["Cmaj13","Dmaj13","Emaj13","Fmaj13","Gmaj13","Amaj13","Bmaj13","Bbmaj13"],
+  "aug":["C7#5","D7#5","E7#5","F7#5","G7#5","A7#5","B7#5","Bb7#5"],
+  "minorSix":["CmMaj7","DmMaj7","EmMaj7","FmMaj7","GmMaj7","AmMaj7","BmMaj7","BbmMaj7"],
+  "halfDim":["C7b5","D7b5","E7b5","F7b5","G7b5","A7b5","B7b5","Bb7b5"],
+  "custom":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7","Cm7"]
 }
 function resolveBank(index,shift,custom){
   const base=CHORD_GROUPS[index]
@@ -226,7 +263,7 @@ function LiveFire(){
 }
 
 const bankStorage='cradle.campfire.bankKeys.v1'
-const assignable=[...'QETYUIOPFGHZCVBM'].map(k=>'Key'+k)
+const assignable=[...'TYUIOPFGHVBM'].map(k=>'Key'+k)
 const codeFor=(map,id)=>Object.keys(map).find(k=>map[k]===id)
 function bindBank(map,id,key){
   const result={...map}
@@ -237,7 +274,8 @@ function bindBank(map,id,key){
 }
 function readBanks(){
   try{
-    const map=JSON.parse(localStorage.getItem(bankStorage))
+    const stored=JSON.parse(localStorage.getItem(bankStorage))
+    const map=stored&&!Array.isArray(stored)&&typeof stored==='object'?Object.fromEntries(Object.entries(stored).filter(([key])=>!Object.hasOwn(bankNavigation,key))):null
     if(map && !Array.isArray(map) && typeof map==='object' &&
       Object.entries(map).every(([key,id])=>assignable.includes(key)&&CHORD_GROUPS.some(g=>g.id===id)) &&
       new Set(Object.values(map)).size===Object.keys(map).length)return map
@@ -248,7 +286,7 @@ const customStorage='cradle.campfire.custom.v1'
 const defaults=[CHORD_GROUPS.at(-1).chords,extensions.custom]
 const roots='C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B'.split(' ')
 const options=roots.map(root=>[root,[...new Set([
-  ...['','m','5','6','m7','7','maj7','m7b5'].map(s=>root+s),
+  ...chordTypes.map(s=>root+s).filter(name=>voicing(name)),
   ...Object.keys(CHORD_LIB).filter(n=>n.match(/^[A-G][#b]?/)[0]===root)
 ])]])
 const supported=new Set(options.flatMap(([,list])=>list))
@@ -336,7 +374,7 @@ function BankEditor({bindings,current,save,close}){
   }
   return <dialog ref={ref} className="cf-bind" aria-label="换组快捷键" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
     <header>换组快捷键<button onClick={close} aria-label="取消设置">×</button></header>
-    <p>选择字母即可换组。选用已分配的键，会解除原绑定。</p>
+    <p>Q 上一组 · E 下一组 · Z 第一组 · C 最后一组。四键固定，其余字母可绑定指定组。</p>
     <section>{CHORD_GROUPS.map(g=><label key={g.id} data-current={g.id===current}>
       {g.label}
       <select aria-label={g.label+' 快捷键'} value={codeFor(draft,g.id)||''} onChange={e=>assign(g.id,e.target.value)}>
@@ -348,7 +386,7 @@ function BankEditor({bindings,current,save,close}){
       </select>
     </label>)}</section>
     <p role="status">{notice||'仅保存在当前浏览器，演奏键已预留。'}</p>
-    <footer><button onClick={()=>{edit(bankKeys);warn('保存后恢复 Q、E、Z、C 默认换组。')}}>恢复默认</button>
+    <footer><button onClick={()=>{edit(bankKeys);warn('保存后清除额外绑定；Q/E/Z/C 固定导航不变。')}}>恢复默认</button>
       <button onClick={()=>{try{localStorage.setItem(bankStorage,JSON.stringify(draft));save(draft);close()}catch{warn('浏览器无法保存，请允许本站使用本地存储。')}}}>保存键位</button></footer>
   </dialog>
 }
@@ -667,11 +705,17 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
     }
   },[ensureAudio,selectBank,setChord,single,strum,silence])
 
-  const changeGroup = useCallback(d => {
-    if(songRef.current)return flip(d)
-    const {index,shift}=keys.current
-    selectBank((index+d+CHORD_GROUPS.length)%CHORD_GROUPS.length,shift)
+  const navigateBank=useCallback(action=>{
+    const active=songRef.current
+    if(active){
+      active.page=bankDestination(active.page,Math.ceil(active.keys.length/8),action)
+      turn(active.page)
+      return
+    }
+    const state=keys.current
+    selectBank(bankDestination(state.index,CHORD_GROUPS.length,action),state.shift)
   },[selectBank])
+  const changeGroup=useCallback(d=>navigateBank(d<0?'prev':'next'),[navigateBank])
 
   /* ---------- 琴弦区：尺寸与绘制 ---------- */
   useEffect(() => {
@@ -795,6 +839,11 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
       const navigation={Insert:0,End:1,ArrowDown:2,PageDown:3,ArrowLeft:4,Clear:5,ArrowRight:6,Home:7,PageUp:9}
       const k=e.location===3&&Object.hasOwn(navigation,e.key)?'Numpad'+navigation[e.key]:e.code
       const active=songRef.current
+      if(Object.hasOwn(bankNavigation,k)){
+        e.preventDefault()
+        if(!e.repeat)navigateBank(bankNavigation[k])
+        return
+      }
       if(active){
         if(k==='KeyX'||k.startsWith('Bracket')){
           e.preventDefault()
@@ -843,7 +892,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
     window.addEventListener('keyup',up)
     window.addEventListener('blur',reset)
     return ()=>{window.removeEventListener('keydown',h);window.removeEventListener('keyup',up);window.removeEventListener('blur',reset)}
-  },[editing,bindings,bank,disabled,toggleExtension,selectBank,strum,changeGroup,ensureAudio,single,silence,setChord])
+  },[editing,bindings,bank,disabled,toggleExtension,selectBank,strum,changeGroup,navigateBank,ensureAudio,single,silence,setChord,flip])
 
   useEffect(()=>{const state=keys.current;return ()=>clearTimeout(state.release)},[])
 
@@ -926,25 +975,27 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
                   className:'cf-wheel-name',
                   onPointerDown:e=>e.stopPropagation(),
                   onClick:e=>{if(!disabled){showHelp(false);editKeys({slot:{page:Number(shift),index:i}})}}
-                }:{})} x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 3 ? 11 : 14}
+                }:{})} x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 5 ? 8 : name.length > 3 ? 10 : 14}
                   fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}{group.id==='custom'&&<title>点击更换 {labels[i]} 的和弦</title>}</text>
                 <text x={100 + 86 * Math.cos(am)} y={100 + 86 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="monospace" fontSize="8" fill="rgba(255,225,182,0.72)">{labels[i]}</text>
               </g>
             )
           })}
           <circle cx="100" cy="100" r="40" fill="rgba(7,15,19,0.5)" stroke="rgba(255,170,90,0.2)" />
-          <text x="100" y="100" textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
+          <text x="100" y="100" textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={chord.length > 5 ? 11 : chord.length > 3 ? 15 : 20} fill="rgba(255,226,186,0.95)">{chord}</text>
         </svg>
         {song?<div className="cf-mini" style={{marginTop:8}}>
           <span style={{maxWidth:'12ch',padding:'5px 8px',overflow:'hidden',textOverflow:'ellipsis'}}>{song.title}</span>
           {song.keys.length>8&&<button onClick={()=>flip()}>{page?'扩展 '+page:'主组'} · X</button>}
           <button onClick={song.exit}>退出</button>
         </div>:<><div className="flex items-center gap-2 mt-2" style={{ fontSize: '11px', color: 'rgba(255,231,199,0.92)', fontFamily: 'Georgia, serif', letterSpacing: '2px' }}>
-          <button type="button" onClick={() => changeGroup(-1)} aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
+          <button type="button" onClick={() => navigateBank('first')} title="Z 第一组">|‹</button>
+          <button type="button" onClick={() => changeGroup(-1)} title="Q 上一组" aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
           <select className="cf-banks" aria-label="选择和弦组" value={groupIdx} onChange={e=>{selectBank(Number(e.target.value),keys.current.shift);e.target.blur()}}>
-            {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{g.label}{shift?' ＋':''}</option>)}
+            {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{i+1}. {g.label}{shift?' ＋':''}</option>)}
           </select>
-          <button type="button" onClick={() => changeGroup(1)} aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
+          <button type="button" onClick={() => changeGroup(1)} title="E 下一组" aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
+          <button type="button" onClick={() => navigateBank('last')} title="C 最后一组">›|</button>
         </div>
         <div className="cf-mini">
           {group.id==='custom'?<>
@@ -957,7 +1008,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         </>}
         {group.id==='custom'&&<small style={{color:'#fff2d9',marginTop:5,whiteSpace:'nowrap',textShadow:'0 1px 4px #000'}}>点和弦名更换 · 点扇区演奏</small>}
         {song?.tab&&guide?<Picking {...{guide,song,chord,glow}}/>:showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
-        {help&&!song&&<div className="cf-help">[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>空格 J K L ; ' · 六弦至一弦</div>}
+        {help&&!song&&<div className="cf-help">Q/E 前后换组 · Z/C 首末组<br/>[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>空格 J K L ; ' · 六弦至一弦</div>}
       </div>
 
       <div className="cf-playing">
