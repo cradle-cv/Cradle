@@ -50,3 +50,6 @@ test('AI calibration distinguishes reference and source and is invalidated by ru
  const good=await calibrateAi(a,async(_,d)=>({score:d.file==='master'?96:40,pending:0}));assert.equal(good.passed,true);a.aiCalibration=good.calibration;assert.equal(calibrated(a),true);a.criteria[0].label='changed';assert.equal(calibrated(a),false);
  assert.equal((await calibrateAi(a,async()=>({score:96,pending:0}))).passed,false)
 })
+
+import {teacherApproval} from '../app/api/lulu-smart/ai-grade.mjs'
+test('teacher approval enables AI without inventing an automated trial and expires when rubric changes',()=>{const a={gradingProfile:'visual',criteria:[{mode:'smart',label:'标题',pts:100}],sourceDoc:{file:'source'},masterDoc:{file:'master'}};a.aiCalibration=teacherApproval(a,'teacher');assert.equal(a.aiCalibration.method,'teacher-confirmed');assert.equal(a.aiCalibration.passed,undefined);assert.equal(calibrated(a),true);a.gradingProfile='strict';assert.equal(calibrated(a),false);assert.throws(()=>teacherApproval({...a,criteria:[{mode:'manual',pts:100}]},'teacher'))})

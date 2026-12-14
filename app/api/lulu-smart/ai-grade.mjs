@@ -8,7 +8,8 @@ const auto=c=>c.mode!=='manual'
 const version='ai-evidence-v1'
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
 const signature=a=>createHash('sha256').update(JSON.stringify(canonical([version,a.gradingProfile,a.gradingRequirements,a.criteria,a.sourceDoc?.file,a.masterDoc?.file]))).digest('hex')
-export function calibrated(a){return validProfile(a.gradingProfile)&&a.aiCalibration?.signature===signature(a)&&a.aiCalibration?.passed===true}
+export function calibrated(a){return validProfile(a.gradingProfile)&&a.aiCalibration?.signature===signature(a)&&(a.aiCalibration?.passed===true||a.aiCalibration?.method==='teacher-confirmed'&&a.aiCalibration?.approved===true)}
+export function teacherApproval(answer,owner){if(!validProfile(answer.gradingProfile)||!answer.criteria?.some(auto)||answer.criteria.reduce((n,c)=>n+c.pts,0)!==100||!answer.masterDoc?.file||!answer.sourceDoc?.file)throw Error('请检查评分细则及原稿、完成版');return {signature:signature(answer),method:'teacher-confirmed',approved:true,approvedBy:owner,at:new Date().toISOString()}}
 const round=n=>Math.round(n*10)/10
 const mask=s=>String(s??'').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[邮箱]').replace(/(?:\+?\d[\s-]*){7,}/g,'[号码]').replace(/(?:身份证|住址|家庭地址|微信号|姓名|联系人)\s*[:：]\s*[^\n，,；;|]+/g,'[个人信息]').slice(0,400)
 function tagAttrs(xml,n){return [...xml.matchAll(new RegExp('<w:'+n+'(?=[\\s/>])[^>]*>','g'))].slice(0,120).map(m=>Object.fromEntries([...m[0].matchAll(/\bw:([\w]+)="([^"]*)"/g)].map(a=>[a[1],a[2]])))}

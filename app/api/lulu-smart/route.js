@@ -1,5 +1,5 @@
 import {auditCriteria as audit} from './audit.mjs'
-import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi} from './ai-grade.mjs'
+import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval} from './ai-grade.mjs'
 import {resumeChecks} from './resume.mjs'
 import {inspect,gradeOperations} from '../xiaoxin-studio/operations.mjs'
 import {scoreLocal} from '@/lib/lulu-local-score'
@@ -156,12 +156,21 @@ function checkBeforePublish(answer){
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
 if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
 if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
-if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
-if(action==='bankAiTrial'||action==='bankAiSample'){
+if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample','bankAiConfirm'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
+if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  if(!validProfile(data.profile)||!b.answer?.criteria||!b.answer?.masterDoc?.file||!b.answer?.sourceDoc?.file)throw Error('请选择有效评分模式及完整Word题目')
  if(data.revision!==b.bank_revision)throw Error('题目已修改，请刷新后重试')
  const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body}
  delete answer.aiCalibration
+ if(action==='bankAiConfirm'){
+  if(data.confirmed!==true)throw Error('请先确认已经体验AI评分并认可结果')
+  if(!process.env.ZHIPU_API_KEY)throw Error('未配置AI评分服务')
+  // Explicit teacher approval is distinct from an automated calibration pass.
+  answer.aiCalibration=teacherApproval(answer,owner);delete answer.unverified
+  const r=await db.from('lulu_office_bank').update({answer,bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',b.bank_revision).is('bank_deleted_at',null).select('id').single()
+  if(r.error||!r.data)throw Error('题目已变更，未启用AI评分，请刷新')
+  return reply({applied:true,method:'teacher-confirmed'})
+ }
  if(action==='bankAiSample'){
   if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请上传2 MB以内的Word答卷')
   return reply(await gradeAi(answer,{file:data.file}))
@@ -178,7 +187,7 @@ if(action==='bankPublish'){const title=clean(data.title);if(!title||title.length
 const issues=auditCriteria(b.answer)
 let answer=b.answer
 if(issues.length){
- if(validProfile(b.answer.gradingProfile))throw Error('AI评分校准已失效，请重新试评并启用。');if(!data.confirmReview || data.revision!==b.bank_revision)throw Error('本题有 '+issues.length+' 项待核验，请先在题库确认教师复核或编辑评分项。')
+ if(validProfile(b.answer.gradingProfile))throw Error('AI评分确认已失效，请重新试评或确认启用。');if(!data.confirmReview || data.revision!==b.bank_revision)throw Error('本题有 '+issues.length+' 项待核验，请先在题库确认教师复核或编辑评分项。')
  const unresolved=new Set(issues.map(i=>i.index))
  answer={...b.answer,criteria:b.answer.criteria.map((x,i)=>unresolved.has(i)?{...x,mode:'manual'}:x)}
  checkBeforePublish(answer)
