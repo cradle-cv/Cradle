@@ -1,4 +1,5 @@
 import {auditCriteria as audit} from './audit.mjs'
+import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi} from './ai-grade.mjs'
 import {resumeChecks} from './resume.mjs'
 import {inspect,gradeOperations} from '../xiaoxin-studio/operations.mjs'
 import {scoreLocal} from '@/lib/lulu-local-score'
@@ -147,26 +148,43 @@ const details=t.answer.criteria.map((x,i)=>{
    return {key:String(i),label:x.category+' · '+x.label,matched,total:x.pts,pending:false,unit:'分',checks}
  }
  if(carRef&&x.mode==='smart'&&carLabels.includes(x.label)){const checks=carChecks(xml,carRef,x.label);if(checks){const matched=Math.round(x.pts*checks.filter(c=>c.ok).length/checks.length*10)/10;score+=matched;return {key:String(i),label:x.category+' · '+x.label,matched,total:x.pts,pending:false,unit:'分',checks}}}if(exam&&x.mode==='smart'){const checks=examGrade(model,submitted,xml,modelXml,buf,i);const matched=Math.round(x.pts*checks.filter(c=>c.ok).length/checks.length*10)/10;score+=matched;return {key:String(i),label:x.label,unit:'分',matched,total:x.pts,pending:false,checks}}const hits=pp.filter(p=>p.t.trim()===String(x.target||'').trim());let manual=x.mode==='smart'||x.mode==='manual'||hits.length>1;let actual=manual?'待教师复核':hits.length?val(hits[0],x.mode):'未找到指定文字';if(x.mode==='docEvidence'){actual=evidence(xml,x.rule);manual=actual===null;if(manual)actual='待教师复核'}let matched=!manual&&(x.mode==='color'?String(actual).toUpperCase()===String(x.expected).toUpperCase():actual===x.expected)?x.pts:0;if(manual)pending+=x.pts;score+=matched;return {key:String(i),label:x.category+' · '+x.label,unit:'分',matched,total:x.pts,pending:manual,smartPending:manual&&x.mode!=='manual',checks:manual?[]:[{where:x.rule?.text||x.target||x.category,expected:x.expected,actual,ok:matched===x.pts}]}});result={score:Math.round(score*10)/10,pending,details}}return result}
-const auditCriteria=answer=>audit(answer,gradeCriteria)
+const auditCriteria=answer=>validProfile(answer.gradingProfile)?(calibrated(answer)?[]:answer.criteria.flatMap((c,index)=>c.mode==='manual'?[]:[{index,label:c.label,pts:c.pts,reason:'AI评分需要重新对照试评'}])):audit(answer,gradeCriteria)
 function checkBeforePublish(answer){
  const issues=auditCriteria(answer)
  if(issues.length)throw Error('有 '+issues.length+' 项待核验（第 '+issues.slice(0,5).map(i=>i.index+1).join('、')+' 项）。请在题库调整核验方式或选择教师复核。')
 }
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
 if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
-if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
-if(['bankPublish','bankEdit','bankRemove','bankText'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
+if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
+if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
+if(action==='bankAiTrial'||action==='bankAiSample'){
+ if(!validProfile(data.profile)||!b.answer?.criteria||!b.answer?.masterDoc?.file||!b.answer?.sourceDoc?.file)throw Error('请选择有效评分模式及完整Word题目')
+ if(data.revision!==b.bank_revision)throw Error('题目已修改，请刷新后重试')
+ const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body}
+ delete answer.aiCalibration
+ if(action==='bankAiSample'){
+  if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请上传2 MB以内的Word答卷')
+  return reply(await gradeAi(answer,{file:data.file}))
+ }
+ const trial=await calibrateAi(answer)
+ if(data.apply&&trial.passed){
+  answer.aiCalibration=trial.calibration;delete answer.unverified
+  const r=await db.from('lulu_office_bank').update({answer,bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',b.bank_revision).is('bank_deleted_at',null).select('id').single()
+  if(r.error||!r.data)throw Error('题目已变更，未启用AI评分，请刷新')
+ }
+ return reply({...trial,applied:!!data.apply&&trial.passed})
+}
 if(action==='bankPublish'){const title=clean(data.title);if(!title||title.length>120)throw Error('请填写 120 字以内的作业名称');if(data.revision!==undefined&&data.revision!==b.bank_revision)throw Error('题目已修改，请刷新题库后再布置。')
 const issues=auditCriteria(b.answer)
 let answer=b.answer
 if(issues.length){
- if(!data.confirmReview || data.revision!==b.bank_revision)throw Error('本题有 '+issues.length+' 项待核验，请先在题库确认教师复核或编辑评分项。')
+ if(validProfile(b.answer.gradingProfile))throw Error('AI评分校准已失效，请重新试评并启用。');if(!data.confirmReview || data.revision!==b.bank_revision)throw Error('本题有 '+issues.length+' 项待核验，请先在题库确认教师复核或编辑评分项。')
  const unresolved=new Set(issues.map(i=>i.index))
  answer={...b.answer,criteria:b.answer.criteria.map((x,i)=>unresolved.has(i)?{...x,mode:'manual'}:x)}
  checkBeforePublish(answer)
 }
 const r=await db.from('xx_studio_items').insert({office_bank_id:b.id,owner_name:owner,kind:'作业',title,body:b.body,answer}).select('id').single();if(r.error)throw Error('作业发布失败');return reply(r.data.id)}
-if(action==='bankEdit'){const {answer,...item}=b,full=!!(answer.criteria&&answer.sourceDoc&&answer.masterDoc);const pp=full?ps(Buffer.from(answer.masterDoc.file,'base64')):[];return reply({...item,full,...(full?{source:answer.sourceDoc,final:answer.masterDoc,criteria:answer.criteria,review:answer.unverified||[],targets:pp.filter(p=>pp.filter(q=>q.t===p.t).length===1).map(p=>({text:p.t,values:Object.fromEntries(modes.slice(1).map(k=>[k,val(p,k)]))}))}:{})})}
+if(action==='bankEdit'){const {answer,...item}=b,full=!!(answer.criteria&&answer.sourceDoc&&answer.masterDoc);const pp=full?ps(Buffer.from(answer.masterDoc.file,'base64')):[];return reply({...item,full,...(full?{source:answer.sourceDoc,final:answer.masterDoc,criteria:answer.criteria,gradingProfile:answer.gradingProfile||null,review:answer.unverified||[],targets:pp.filter(p=>pp.filter(q=>q.t===p.t).length===1).map(p=>({text:p.t,values:Object.fromEntries(modes.slice(1).map(k=>[k,val(p,k)]))}))}:{})})}
 if(action==='bankText'&&(!clean(data.title)||clean(data.title).length>120||!clean(data.body)||clean(data.body).length>8000))throw Error('请检查题名和要求');const r=await db.from('lulu_office_bank').update({...action==='bankRemove'?{bank_deleted_at:new Date().toISOString()}:{title:clean(data.title),body:clean(data.body)},bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',data.revision).select('id').single();if(r.error)throw Error('题目已变更，请重新打开');return reply(b.id)}
 async function ownedItem(id){const rows=await teacher('list');const row=rows.find(t=>t.id===id&&t.kind==='作业'&&!t.bank_deleted_at);if(!row)throw Error('题目已删除或无权编辑');return row}
 async function changeItem(id,revision,patch){await ownedItem(id);if(!Number.isInteger(revision))throw Error('请重新打开题目');const r=await service().from('xx_studio_items').update({...patch,bank_revision:revision+1}).eq('id',id).eq('kind','作业').eq('bank_revision',revision).is('bank_deleted_at',null).select('id').maybeSingle();if(r.error||!r.data)throw Error('未保存，题目可能已变更，请重新打开');return r.data.id}
@@ -182,6 +200,7 @@ if(action==='createOffice'){
  throw Error('自动评分须选择可识别的唯一段落与属性')
 }return {label,category,target,mode,pts,expected:mode==='manual'?'':val(matches[0],mode)}})
 const answer={criteria,sourceDoc:docs[0],masterDoc:docs[1]}
+if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingRequirements=body;const trial=await calibrateAi(answer);if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
 if(data.bankOnly){
  const issues=auditCriteria(answer)
  if(issues.length)answer.unverified=issues
@@ -211,6 +230,6 @@ const {data:t,error}=await db.from('xx_studio_items').select('id,title,body,answ
 if(action==='info')return reply({title:t.title,body:t.body,sourceDoc:t.answer.sourceDoc||null,fields:t.answer.fields||[],criteria:t.answer.criteria,rubric:t.answer.operations?.rubric||t.answer.rules?.map(r=>r.desc+"（"+r.pts+"分）"),original:t.answer.original,picture:t.answer.picture});
 const name=String(data.name||'').trim().slice(0,30);if(!name)throw Error('请填写课堂姓名');
 let ip=req.headers.get('x-forwarded-for')?.split(',')[0]||'local',k=ip+data.id+name;if(Date.now()-(limits.get(k)||0)<5000)throw Error('请稍候再提交');if(limits.size>10000)limits.clear();limits.set(k,Date.now());
-let result;if(t.answer.criteria){read();result=gradeCriteria(t.answer,data.file,data.fileName)}else if(t.answer.operations){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');result=gradeOperations(Buffer.from(t.answer.masterDoc.file,'base64'),Buffer.from(data.file,'base64'),t.answer.operations)}else if(t.answer.rules){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');const j=await scoreLocal(data.file,'docx',t.answer.rules);if(!j.max||!Array.isArray(j.details)||j.details.length!==t.answer.rules.length)throw Error('文件评分未完成，请检查 docx 后重试');result={score:Math.round(100*j.total/j.max),details:j.details.map(d=>({key:d.id,label:d.desc,matched:d.pts,total:d.max,unit:'分'}))}}else result=compare(t.answer.ref,read(),t.answer.fields);
+let result;if(t.answer.criteria){read();if(validProfile(t.answer.gradingProfile)){try{if(!calibrated(t.answer))throw Error('AI评分校准失效');result=await gradeAi(t.answer,{file:data.file})}catch{result=pendingAi(t.answer.criteria,'AI评分暂未完成，答卷已保存，待教师复核')}}else result=gradeCriteria(t.answer,data.file,data.fileName)}else if(t.answer.operations){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');result=gradeOperations(Buffer.from(t.answer.masterDoc.file,'base64'),Buffer.from(data.file,'base64'),t.answer.operations)}else if(t.answer.rules){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');const j=await scoreLocal(data.file,'docx',t.answer.rules);if(!j.max||!Array.isArray(j.details)||j.details.length!==t.answer.rules.length)throw Error('文件评分未完成，请检查 docx 后重试');result={score:Math.round(100*j.total/j.max),details:j.details.map(d=>({key:d.id,label:d.desc,matched:d.pts,total:d.max,unit:'分'}))}}else result=compare(t.answer.ref,read(),t.answer.fields);
 let registered_student_id=null;if(data.registration){const reg=data.registration;if(typeof reg.id!=='string'||typeof reg.cls!=='string')throw Error('请重新登记小信身份');const match=await db.from('aistudy_students').select('id').eq('id',reg.id).eq('cls',reg.cls).eq('name',name).maybeSingle();if(match.error||!match.data)throw Error('小信登记信息不一致，请切换身份后重试');registered_student_id=match.data.id}const write=await db.from('xx_studio_work').insert({task:t.id,registered_student_id,student_name:name,document:data.file,result});if(write.error)throw Error('未能保存答卷，请重试');return reply(result)}
 return reply({error:'未知操作'},400)}catch(e){return reply({error:e.message},400)}}

@@ -37,3 +37,16 @@ test('right tab stops require an actual Tab, not spaces; no file identity shortc
   assert.deepEqual(run('     ',9865,'作业.docx'),[0,1,0])
   assert.deepEqual(run('<w:tab/>',7100,'小明-简历.docx'),[0,1,1])
 })
+
+import {parseAiResult,calibrateAi,calibrated} from '../app/api/lulu-smart/ai-grade.mjs'
+test('AI validation rejects missing, out-of-range and invented evidence',()=>{
+ const criteria=[{category:'格式',label:'标题',mode:'smart',pts:100}],evidence={paragraphs:[{id:1}]},good=[{index:0,score:88,reason:'标题清楚',paragraphs:[1],uncertain:false}];
+ assert.equal(parseAiResult(good,criteria,evidence).score,88)
+ for(const v of [[],[{...good[0],score:101}],[{...good[0],paragraphs:[9]}]])assert.throws(()=>parseAiResult(v,criteria,evidence))
+ assert.equal(parseAiResult([{...good[0],uncertain:true}],criteria,evidence).pending,100)
+})
+test('AI calibration distinguishes reference and source and is invalidated by rubric changes',async()=>{
+ const a={gradingProfile:'visual',criteria:[{mode:'smart',pts:100}],masterDoc:{file:'master'},sourceDoc:{file:'source'}};
+ const good=await calibrateAi(a,async(_,d)=>({score:d.file==='master'?96:40,pending:0}));assert.equal(good.passed,true);a.aiCalibration=good.calibration;assert.equal(calibrated(a),true);a.criteria[0].label='changed';assert.equal(calibrated(a),false);
+ assert.equal((await calibrateAi(a,async()=>({score:96,pending:0}))).passed,false)
+})
