@@ -22,11 +22,12 @@ function AnswerDesk({rows,cats,busy,save,downloadWork}){
 const profiles={strict:'严格模式',standard:'标准模式',loose:'宽松模式',visual:'效果优先'}
 function AiPanel({r,busy,run,refresh}){
  const [mode,setMode]=useState(r.gradingProfile||(/简历/.test(r.title)?'visual':'standard')), [trial,setTrial]=useState(null),[sample,setSample]=useState(null),[sampleResult,setSampleResult]=useState(null)
+ const [expanded,setExpanded]=useState(()=>!r.gradingProfile&&/简历/.test(r.title))
  const compare=()=>run(async()=>{setTrial(null);setTrial(await api('bankAiTrial',{id:r.id,revision:r.bank_revision,profile:mode,apply:false}))})
  const trySample=()=>run(async()=>{setSampleResult(null);const d=await encode(sample);setSampleResult(await api('bankAiSample',{id:r.id,revision:r.bank_revision,profile:mode,file:d.file}))})
- const enable=()=>{if(!window.confirm('确认你已体验并认可「'+profiles[mode]+'」的AI评分效果？启用后，新作业将使用此模式，无需重新试评，已布置的作业不变。'))return;run(async()=>{await api('bankAiConfirm',{id:r.id,revision:r.bank_revision,profile:mode,confirmed:true});await refresh()})}
- return <details className="of-history of-ai-panel" open={/简历/.test(r.title)||!!r.gradingProfile}>
-  <summary>AI 智能评分 · {r.gradingProfile?profiles[r.gradingProfile]:'未启用'}</summary>
+ const enable=()=>{if(!window.confirm('确认你已体验并认可「'+profiles[mode]+'」的AI评分效果？启用后，新作业将使用此模式，无需重新试评，已布置的作业不变。'))return;run(async()=>{await api('bankAiConfirm',{id:r.id,revision:r.bank_revision,profile:mode,confirmed:true});setExpanded(false);await refresh()})}
+ return <details className="of-history of-ai-panel" open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
+  <summary>AI 智能评分 · {r.gradingProfile?'已启用 · '+profiles[r.gradingProfile]:'未启用'}</summary>
   <p>AI读取Word文字与格式结构证据（不含实际页面截图），经过有限脱敏的文档信息将交由现有AI服务评分。请勿上传含敏感个人信息的试评文档。</p>
   {r.gradingProfile&&<p className="of-ai-status">已启用：{profiles[r.gradingProfile]} · {r.aiCalibration?.method==='teacher-confirmed'?'教师确认':'自动对照校准'}。旧程序核验不参与AI评分。</p>}
   <div className="of-ai-mode"><label>评分模式 <select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value);setTrial(null);setSampleResult(null)}}>{Object.entries(profiles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label></div>
