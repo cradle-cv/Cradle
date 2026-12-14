@@ -1,4 +1,5 @@
 'use client'
+import AssignmentQR from '../../components/AssignmentQR'
 import {RosterFields,ROSTER_CSS} from '../roster'
 import ScoreFeedback,{RubricList,scoreSummary} from '../../lulu/ScoreFeedback'
 import {getMe,isTeacher,register,forgetMe} from '../track'
@@ -6,7 +7,7 @@ import {useEffect,useState} from 'react'
 import './student-assignment.css'
 const labels={text:'段落内容与顺序',align:'段落对齐',font:'字号、加粗与倾斜',tables:'表格结构与文字',pics:'图片顺序与文字环绕'}
 function Stage({n,title,children}){return <section className="sa-card"><header><span>{n}</span><h2>{title}</h2></header>{children}</section>}
-export default function StudentAssignment({info,busy,message,name,file,result,onName,onFile,onRetry,onSubmit}){
+export default function StudentAssignment({id,info,busy,message,name,file,result,onName,onFile,onRetry,onSubmit}){
 const [me,setMe]=useState(null),[cls,C]=useState(''),[sno,S]=useState(''),[guest,G]=useState(false),[err,E]=useState(''),[joining,J]=useState(false);
 useEffect(()=>{const m=isTeacher()?null:getMe();if(m?.name&&m?.cls){setMe(m);onName(m.name)}else if(isTeacher())G(true)},[onName]);
 async function join(){J(true);E('');try{const m=await register(cls,name,sno);setMe(m);onName(m.name)}catch(e){E(e.message)}finally{J(false)}}
@@ -15,7 +16,7 @@ async function getMaterial(filename){setFetching(true);setAssetNote("");try{cons
 const body=info?.body||'',links=[...new Set(body.match(/https?:\/\/[^\s<>]+/g)||[])],nc=links.some(u=>/^https?:\/\/(?:www\.)?cradle\.art\/lulu-assets\/nanchang-layout\.html$/.test(u)),doc=info?.sourceDoc;
 const lines=body.split(/\r?\n/).map(l=>l.replace(/https?:\/\/[^\s<>]+/g,'').replace(/(图片素材及排版示意|素材页)[：:]\s*$/,'').trim()).filter(Boolean);
 const valid=file&&/\.docx$/i.test(file.name)&&file.size<=2097152;
-return <main className="student-assignment"><div className="sa-bar"><div><a href="/lulu">彔彔实操</a><span>学生作业</span></div><a href="/aistudy">小信首页 ↗</a></div><div className="sa-wrap"><div className="sa-title"><small>OFFICE PRACTICE</small><h1>{info?.title||'Word 文档作业'}</h1><p>下载原稿，在电脑 Word 中按要求完成排版，再回到本页交卷。</p></div>
+return <main className="student-assignment"><div className="sa-bar"><div><a href="/lulu">彔彔实操</a><span>学生作业</span></div><a href="/aistudy">小信首页 ↗</a></div><div className="sa-wrap"><div className="sa-title sa-assignment-head"><div><small>OFFICE PRACTICE</small><h1>{info?.title||'Word 文档作业'}</h1><p>下载原稿，在电脑 Word 中按要求完成排版，再回到本页交卷。</p></div>{info&&id&&<AssignmentQR id={id} title={info.title}/>}</div>
 {!info?<div className="sa-card" role="status">{message||'正在读取作业…'}{message&&<button onClick={onRetry}>重新加载</button>}</div>:<div className="sa-grid"><div>
 <Stage n="01" title="下载原始文档"><p>从这份文件开始操作，完成后另存为自己的答卷。</p><div className="sa-material">{(doc||nc)&&<><strong>{doc?.name||'南昌旧城区改造计划 · 原稿.docx'}</strong>{doc?<a className="sa-action" download={doc?.name||'原稿.docx'} href={'data:application/octet-stream;base64,'+doc.file}>↓ 下载原始 Word 文档</a>:<button className="sa-action" disabled={fetching} onClick={()=>getMaterial("原稿.docx")}>↓ 下载原始 Word 文档</button>}</>}{!doc&&!nc&&<p>{links.length?'请从下方素材链接领取原稿。':info.original?'本题提供文字原稿，请展开后复制到 Word。':'本题未附原始文档，请按老师的要求准备文件。'}</p>}{nc&&<button className="sa-secondary" disabled={fetching} onClick={()=>getMaterial("图片素材.zip")}>下载配套图片（ZIP）</button>}{assetNote&&<p role="alert">{assetNote} <a href="/lulu-assets/nanchang-layout.html" target="_blank" rel="noreferrer">打开素材页</a></p>}{links.filter(u=>!nc||!u.includes('/lulu-assets/nanchang-layout.html')).map((u,i)=><a key={u} href={u} target="_blank" rel="noreferrer">打开配套素材 {i+1} ↗</a>)}</div>{info.original&&<details><summary>查看原稿文字</summary><p className="sa-lines">{info.original}</p></details>}</Stage>
 <Stage n="02" title="排版要求"><ol className="sa-req">{lines.map((l,i)=><li key={i}>{l}</li>)}</ol>{info.picture&&<figure><figcaption>目标排版示意</figcaption><a href={info.picture} download="目标排版.jpg"><img src={info.picture} alt="目标排版示意，点击可下载原图"/></a></figure>}{info.criteria&&<RubricList criteria={info.criteria}/>}{(info.rubric?.length>0||info.fields?.length>0)&&<details><summary>查看评分项（{info.rubric?.length||info.fields.length} 项）</summary><ul>{(info.rubric||info.fields.map(k=>labels[k]||k)).map((v,i)=><li key={i}>{v}</li>)}</ul></details>}</Stage></div>
