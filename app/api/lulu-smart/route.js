@@ -227,6 +227,18 @@ checkBeforePublish(answer)
 if(data.id)return reply(await changeItem(data.id,data.revision,{title,body,answer:{criteria,sourceDoc:docs[0],masterDoc:docs[1]}}));const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{criteria,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('保存失败');return reply(item.id)}const fields=keys.filter(k=>data.fields?.includes(k)&&ref[k].length);if(!fields.length)throw Error('完成版中没有可核验的所选评分项');
  const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{fields,ref,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('未能保存作业');return reply(item.id)
 }
+if(action==='bankAiEnqueue'){
+ const owner=await bankOwner(),db=service();
+ const {data:t,error}=await db.from('xx_studio_items').select('id,answer').eq('id',data.id).eq('owner_name',owner).eq('kind','作业').is('bank_deleted_at',null).maybeSingle();
+ if(error||!t||!validProfile(t.answer.gradingProfile)||!calibrated(t.answer))throw Error('作业未启用有效AI评分或无权访问');
+ const {data:s,error:se}=await db.from('cradle_ai_hub_settings').select('auto_enabled,paid_auto_enabled').eq('id',1).single();
+ if(se||!s?.auto_enabled)throw Error('服务器自动补评尚未启用，请在AI Hub开启');
+ if(gradingModel(t.answer)==='deepseek-flash'&&!s.paid_auto_enabled)throw Error('请在AI Hub确认允许付费模型自动补评');
+ const {data:pending,error:pe}=await db.rpc('cradle_ai_hub_next',{p_task:t.id,p_auto:false});if(pe)throw Error('读取待评队列失败');
+ if(!pending?.length)return reply({queued:false});
+ const q=await db.from('cradle_ai_hub_settings').update({priority_task:t.id}).eq('id',1);if(q.error)throw Error('设置优先补评失败');
+ return reply({queued:true,model:gradingModel(t.answer)});
+}
 if(action==='bankAiRetry'){
  const owner=await bankOwner()
  try{return reply(await recoverWork(service(),data.id,{owner}))}
