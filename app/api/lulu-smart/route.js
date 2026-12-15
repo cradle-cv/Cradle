@@ -1,5 +1,5 @@
 import {auditCriteria as audit} from './audit.mjs'
-import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry,gradeWithGate} from './ai-grade.mjs'
+import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry,gradeWithGate,validModel,gradingModel,modelConfigured} from './ai-grade.mjs'
 import {resumeChecks} from './resume.mjs'
 import {inspect,gradeOperations} from '../xiaoxin-studio/operations.mjs'
 import {scoreLocal} from '@/lib/lulu-local-score'
@@ -155,16 +155,16 @@ function checkBeforePublish(answer){
 }
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
 if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
-if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
+if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
 if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample','bankAiConfirm'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
 if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  if(!validProfile(data.profile)||!b.answer?.criteria||!b.answer?.masterDoc?.file||!b.answer?.sourceDoc?.file)throw Error('请选择有效评分模式及完整Word题目')
  if(data.revision!==b.bank_revision)throw Error('题目已修改，请刷新后重试')
- const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body}
+ const model=data.model||gradingModel(b.answer);if(!validModel(model))throw Error('请选择支持的评分模型');const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body,gradingModel:model}
  delete answer.aiCalibration
  if(action==='bankAiConfirm'){
   if(data.confirmed!==true)throw Error('请先确认已经体验AI评分并认可结果')
-  if(!process.env.ZHIPU_API_KEY)throw Error('未配置AI评分服务')
+  if(!modelConfigured(model))throw Error('未配置所选AI评分服务')
   // Explicit teacher approval is distinct from an automated calibration pass.
   answer.aiCalibration=teacherApproval(answer,owner);delete answer.unverified
   const r=await db.from('lulu_office_bank').update({answer,bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',b.bank_revision).is('bank_deleted_at',null).select('id').single()
@@ -198,7 +198,7 @@ if(issues.length){
  checkBeforePublish(answer)
 }
 const r=await db.from('xx_studio_items').insert({office_bank_id:b.id,owner_name:owner,kind:'作业',title,body:b.body,answer}).select('id').single();if(r.error)throw Error('作业发布失败');return reply(r.data.id)}
-if(action==='bankEdit'){const {answer,...item}=b,full=!!(answer.criteria&&answer.sourceDoc&&answer.masterDoc);const pp=full?ps(Buffer.from(answer.masterDoc.file,'base64')):[];return reply({...item,full,...(full?{source:answer.sourceDoc,final:answer.masterDoc,criteria:answer.criteria,gradingProfile:answer.gradingProfile||null,review:answer.unverified||[],targets:pp.filter(p=>pp.filter(q=>q.t===p.t).length===1).map(p=>({text:p.t,values:Object.fromEntries(modes.slice(1).map(k=>[k,val(p,k)]))}))}:{})})}
+if(action==='bankEdit'){const {answer,...item}=b,full=!!(answer.criteria&&answer.sourceDoc&&answer.masterDoc);const pp=full?ps(Buffer.from(answer.masterDoc.file,'base64')):[];return reply({...item,full,...(full?{source:answer.sourceDoc,final:answer.masterDoc,criteria:answer.criteria,gradingProfile:answer.gradingProfile||null,gradingModel:answer.gradingModel||null,review:answer.unverified||[],targets:pp.filter(p=>pp.filter(q=>q.t===p.t).length===1).map(p=>({text:p.t,values:Object.fromEntries(modes.slice(1).map(k=>[k,val(p,k)]))}))}:{})})}
 if(action==='bankText'&&(!clean(data.title)||clean(data.title).length>120||!clean(data.body)||clean(data.body).length>8000))throw Error('请检查题名和要求');const r=await db.from('lulu_office_bank').update({...action==='bankRemove'?{bank_deleted_at:new Date().toISOString()}:{title:clean(data.title),body:clean(data.body)},bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',data.revision).select('id').single();if(r.error)throw Error('题目已变更，请重新打开');return reply(b.id)}
 async function ownedItem(id){const rows=await teacher('list');const row=rows.find(t=>t.id===id&&t.kind==='作业'&&!t.bank_deleted_at);if(!row)throw Error('题目已删除或无权编辑');return row}
 async function changeItem(id,revision,patch){await ownedItem(id);if(!Number.isInteger(revision))throw Error('请重新打开题目');const r=await service().from('xx_studio_items').update({...patch,bank_revision:revision+1}).eq('id',id).eq('kind','作业').eq('bank_revision',revision).is('bank_deleted_at',null).select('id').maybeSingle();if(r.error||!r.data)throw Error('未保存，题目可能已变更，请重新打开');return r.data.id}
@@ -214,7 +214,7 @@ if(action==='createOffice'){
  throw Error('自动评分须选择可识别的唯一段落与属性')
 }return {label,category,target,mode,pts,expected:mode==='manual'?'':val(matches[0],mode)}})
 const answer={criteria,sourceDoc:docs[0],masterDoc:docs[1]}
-if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingRequirements=body;const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d));if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
+if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingModel=validModel(data.gradingModel)?data.gradingModel:'glm-4.7-flash';answer.gradingRequirements=body;const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d));if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
 if(data.bankOnly){
  const issues=auditCriteria(answer)
  if(issues.length)answer.unverified=issues
