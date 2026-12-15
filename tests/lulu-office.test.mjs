@@ -60,3 +60,13 @@ test('AI recovery preserves existing and teacher-marked grades',()=>{const old={
 
 import {gradeWithGate} from '../app/api/lulu-smart/ai-grade.mjs'
 test('provider gate respects retry-after and blocks calls during cooldown',async()=>{let calls=0;const trace=[];const db={rpc:async(n,p)=>{trace.push([n,p]);return {data:n==='lulu_ai_claim'?{ok:true}:true}}};await assert.rejects(()=>gradeWithGate(db,{}, {},{uuid:()=> 'test',grade:async()=>{throw Object.assign(Error('limit'),{status:429,providerCode:'test',retryAfter:180})}}));assert.equal(trace[1][1].p_cooldown,180);assert.equal(trace[1][1].p_provider_code,'test');await assert.rejects(()=>gradeWithGate({rpc:async()=>({data:{ok:false,code:'cooldown'}})}, {}, {},{uuid:()=> 'test',grade:async()=>{calls++}}),e=>e.code==='cooldown');assert.equal(calls,0)})
+
+import {paragraphTabEvidence} from '../app/api/lulu-smart/ai-grade.mjs'
+test('AI evidence resolves inherited tabs, clear overrides, date tab and default stops',()=>{
+ const styles='<w:styles><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr><w:tabs><w:tab w:val="right" w:pos="9800"/></w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs></w:pPr></w:style></w:styles>'
+ const raw='<w:p><w:pPr><w:pStyle w:val="Child"/><w:tabs><w:tab w:val="clear" w:pos="2000"/></w:tabs></w:pPr><w:r><w:t>示例</w:t><w:tab/><w:t>2025.09</w:t></w:r></w:p>'
+ const a=paragraphTabEvidence(raw,styles,'<w:defaultTabStop w:val="420"/>')
+ assert.deepEqual(a.effectiveStops,[{posTwips:9800,alignment:'right'}]);assert.equal(a.customRightTab,true);assert.equal(a.dateAfterTab,true);assert.equal(a.inlineTabCount,1);assert.equal(a.defaultTabTwips,420)
+ const b=paragraphTabEvidence('<w:p><w:r><w:t>例</w:t><w:tab/><w:t>2025</w:t></w:r></w:p>','','')
+ assert.equal(b.onlyDefaultLeftStops,true);assert.equal(b.defaultTabTwips,720);assert.equal(b.defaultStopAlignment,'left')
+})
