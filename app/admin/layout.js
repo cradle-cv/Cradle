@@ -119,8 +119,9 @@ const SECTIONS = [
     icon: '⚙️',
     label: '系统设置',
     sub: null,
-    prefixes: ['/admin/tags', '/admin/badges', '/admin/parallel'],
+    prefixes: ['/admin/ai-hub', '/admin/tags', '/admin/badges', '/admin/parallel'],
     links: [
+      { href: '/admin/ai-hub', icon: '◉', label: 'AI Hub 模型管理' },
       { href: '/admin/tags', icon: '🏷️', label: '标签管理' },
       { href: '/admin/badges', icon: '🏅', label: '徽章管理' },
       { href: '/admin/parallel', icon: '🐾', label: '平行体管理' },

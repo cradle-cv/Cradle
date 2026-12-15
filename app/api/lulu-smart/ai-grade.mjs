@@ -1,12 +1,12 @@
 import {createHash} from 'node:crypto'
+import {validModel,modelConfigured,callModel} from '../../../lib/ai-hub.mjs'
+export {validModel,modelConfigured}
 import {inspect} from '../xiaoxin-studio/operations.mjs'
 import {part,profile} from '../xiaoxin-studio/grade.mjs'
 
 export const gradingProfiles={strict:'严格模式：按教师原始要求的操作、参数与对象评分，仅允许舍入误差。',standard:'标准模式：主要操作必须完成，字号约±1磅、边距约±0.2厘米等合理差异不扣分。',loose:'宽松模式：主要任务完成即可；字号约±2磅、边距约±0.5厘米、相近色彩和等效操作可满分。',visual:'效果优先：以可核实的格式层级、版面协调、内容完整、对齐和等效排版为主，不要求精确参数或与示例文字相同。'}
 export const validProfile=p=>Object.hasOwn(gradingProfiles,p)
-export const validModel=m=>['glm-4.7-flash','glm-4.5-flash','deepseek-flash'].includes(m)
 export const gradingModel=a=>a.gradingModel||'glm-4.7-flash'
-export const modelConfigured=m=>validModel(m)&&!!(m==='deepseek-flash'?process.env.DEEPSEEK_API_KEY:process.env.ZHIPU_API_KEY)
 const auto=c=>c.mode!=='manual'
 const version='ai-evidence-v1'
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
@@ -65,10 +65,8 @@ export async function gradeAi(answer,doc,{request=fetch,timeoutMs=24000}={}){
  const data=JSON.stringify({gradingMode:gradingProfiles[answer.gradingProfile],requirements:answer.gradingRequirements,rubric,reference,submission:evidence})
  if(data.length>160000)throw Error('文档证据过长，暂不能使用AI评分')
  if(deepseek&&Buffer.byteLength(data+system,'utf8')>48000)throw Error('DeepSeek试评证据超过本次费用保护上限，请简化题目')
- const r=await request(deepseek?'https://api.deepseek.com/chat/completions':'https://open.bigmodel.cn/api/paas/v4/chat/completions',{method:'POST',signal:AbortSignal.timeout(timeoutMs),headers:{Authorization:'Bearer '+(deepseek?process.env.DEEPSEEK_API_KEY:process.env.ZHIPU_API_KEY),'Content-Type':'application/json'},body:JSON.stringify({model,thinking:{type:'disabled'},temperature:0.1,max_tokens:deepseek?4000:7000,messages:[{role:'system',content:system},{role:'user',content:data}]})})
- if(!r.ok){let providerCode=null;try{const body=await r.json();const code=String(body?.error?.code??body?.code??'');if(/^[A-Za-z0-9_]{1,32}$/.test(code))providerCode=code}catch{}const e=new Error('AI评分服务暂不可用（HTTP '+r.status+'）');e.status=r.status;e.providerCode=providerCode;const header=r.headers?.get('retry-after');e.retryAfter=header&&/^\d+$/.test(header)?Number(header):0;throw e}
- const response=await r.json(),message=response.choices?.[0]?.message?.content
- try{const result=parseAiResult(message,answer.criteria,evidence);return {...result,model,details:result.details.map(d=>({...d,model})),usage:{input:response.usage?.prompt_tokens??null,output:response.usage?.completion_tokens??null}}}catch{throw Error('AI评分返回格式异常')}
+ const response=await callModel(model,[{role:'system',content:system},{role:'user',content:data}],{request,timeoutMs,maxTokens:deepseek?4000:7000})
+ try{const result=parseAiResult(response.content,answer.criteria,evidence);return {...result,model,details:result.details.map(d=>({...d,model})),usage:response.usage}}catch{throw Error('AI评分返回格式异常')}
 }
 export async function calibrateAi(answer,grade=gradeAi){
  const reference=await grade(answer,answer.masterDoc),source=await grade(answer,answer.sourceDoc)
@@ -83,12 +81,12 @@ export function mergeAiRetry(old,fresh){const map=new Map(fresh.details.map(d=>[
 
 // One provider lease shared by all Lulu scoring requests across server instances.
 // Database cooldown is authoritative; never fall back to a different paid model.
-export async function gradeWithGate(db,answer,doc,{grade=retryGradeAi,uuid=()=>crypto.randomUUID()}={}){
+export async function gradeWithGate(db,answer,doc,{grade=retryGradeAi,uuid=()=>crypto.randomUUID(),purpose='grading'}={}){
  const token=uuid(),model=gradingModel(answer),legacy=model==='glm-4.7-flash';
  const claim=await db.rpc(legacy?'lulu_ai_claim':'lulu_ai_claim_model',legacy?{p_token:token}:{p_token:token,p_model:model});
  if(claim.error)throw Error('AI评分调度暂不可用');
  if(!claim.data?.ok){const e=Error(claim.data?.code==='cooldown'?'AI模型限流冷却中，答卷已保留':claim.data?.code==='budget'?'DeepSeek本月100次请求保护上限已到，答卷已保留':'已有答卷正在AI评分，请稍后补评');e.code=claim.data?.code||'busy';e.providerCode=claim.data?.provider_code||null;e.retryAt=claim.data?.until;throw e}
- let code='ok',providerCode=null,cooldown=0;
- try{return await grade(answer,doc)}catch(e){code=aiFailureCode(e);providerCode=e.providerCode||null;if(code==='rate_limit')cooldown=Math.min(3600,Math.max(120,e.retryAfter||0));console.warn('Lulu AI provider failure',{code,status:e.status||null,providerCode,cooldown});throw e}
- finally{const release={p_token:token,p_code:code,p_provider_code:providerCode,p_cooldown:cooldown};const released=await db.rpc(legacy?'lulu_ai_release':'lulu_ai_release_model',legacy?release:{...release,p_model:model});if(released.error)console.warn('Lulu AI lease release failed')}
+ let code='ok',providerCode=null,cooldown=0,result;const start=Date.now();
+ try{result=await grade(answer,doc);return result}catch(e){code=aiFailureCode(e);providerCode=e.providerCode||null;if(code==='rate_limit')cooldown=Math.min(3600,Math.max(120,e.retryAfter||0));console.warn('Lulu AI provider failure',{code,status:e.status||null,providerCode,cooldown});throw e}
+ finally{const release={p_token:token,p_code:code,p_provider_code:providerCode,p_cooldown:cooldown};const released=await db.rpc(legacy?'lulu_ai_release':'lulu_ai_release_model',legacy?release:{...release,p_model:model});if(released.error)console.warn('Lulu AI lease release failed');if(typeof db.from==='function'){try{await db.from('cradle_ai_hub_events').insert({model,module:'lulu',purpose,status:code,provider_code:providerCode,input_tokens:result?.usage?.input??null,output_tokens:result?.usage?.output??null,duration_ms:Date.now()-start})}catch{console.warn('AI Hub telemetry failed')}}}
 }

@@ -1,3 +1,5 @@
+import {getHubDefault} from '../../../lib/ai-hub.mjs'
+import {recoverWork} from './recover-work.mjs'
 import {auditCriteria as audit} from './audit.mjs'
 import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry,gradeWithGate,validModel,gradingModel,modelConfigured} from './ai-grade.mjs'
 import {resumeChecks} from './resume.mjs'
@@ -155,12 +157,12 @@ function checkBeforePublish(answer){
 }
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
 if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
-if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');return reply({banks:b.data,tasks:t.data})}
+if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');const defaultGradingModel=await getHubDefault(db);return reply({banks:b.data.map(x=>({...x,defaultGradingModel})),tasks:t.data})}
 if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample','bankAiConfirm'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
 if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  if(!validProfile(data.profile)||!b.answer?.criteria||!b.answer?.masterDoc?.file||!b.answer?.sourceDoc?.file)throw Error('请选择有效评分模式及完整Word题目')
  if(data.revision!==b.bank_revision)throw Error('题目已修改，请刷新后重试')
- const model=data.model||gradingModel(b.answer);if(!validModel(model))throw Error('请选择支持的评分模型');const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body,gradingModel:model}
+ const model=data.model||(b.answer.gradingProfile?gradingModel(b.answer):await getHubDefault(db));if(!validModel(model))throw Error('请选择支持的评分模型');const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body,gradingModel:model}
  delete answer.aiCalibration
  if(action==='bankAiConfirm'){
   if(data.confirmed!==true)throw Error('请先确认已经体验AI评分并认可结果')
@@ -173,12 +175,12 @@ if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  }
  if(action==='bankAiTrial'&&data.stage){
   if(data.apply||!['reference','source'].includes(data.stage))throw Error('试评阶段无效')
-  try{const result=await gradeWithGate(service(),answer,data.stage==='reference'?answer.masterDoc:answer.sourceDoc);return reply({stage:data.stage,result,autoTotal:answer.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0)})}
+  try{const result=await gradeWithGate(service(),answer,data.stage==='reference'?answer.masterDoc:answer.sourceDoc,{purpose:'trial'});return reply({stage:data.stage,result,autoTotal:answer.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0)})}
   catch(e){return reply({error:e.message||'AI试评失败',code:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
  }
  if(action==='bankAiSample'){
   if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请上传2 MB以内的Word答卷')
-  try{return reply(await gradeWithGate(service(),answer,{file:data.file}))}catch(e){return reply({error:e.message||'AI试评失败',code:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
+  try{return reply(await gradeWithGate(service(),answer,{file:data.file},{purpose:'sample'}))}catch(e){return reply({error:e.message||'AI试评失败',code:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
  }
  const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d))
  if(data.apply&&trial.passed){
@@ -226,22 +228,9 @@ if(data.id)return reply(await changeItem(data.id,data.revision,{title,body,answe
  const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{fields,ref,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('未能保存作业');return reply(item.id)
 }
 if(action==='bankAiRetry'){
- const owner=await bankOwner(),db=service()
- const {data:w,error:we}=await db.from('xx_studio_work').select('id,task,result,document').eq('id',data.id).maybeSingle()
- if(we||!w)throw Error('答卷不存在')
- const {data:t,error:te}=await db.from('xx_studio_items').select('answer').eq('id',w.task).eq('owner_name',owner).eq('kind','作业').maybeSingle()
- if(te||!t||!validProfile(t.answer.gradingProfile)||!calibrated(t.answer))throw Error('作业未启用有效AI评分或无权访问')
- if(!w.result?.details?.some(d=>d.pending&&d.smartPending&&!d.teacherMarked))return reply({skipped:true,pending:w.result?.pending||0})
- try{
-  const fresh=await gradeWithGate(db,t.answer,{file:w.document})
-  const next=mergeAiRetry(w.result,fresh)
-  if(next.pending===w.result.pending)return reply({pending:next.pending,unchanged:true})
-  next.reviewVersion=crypto.randomUUID()
-  delete next.aiError
-  const update=await db.from('xx_studio_work').update({result:next}).eq('id',w.id).eq('task',w.task).eq('result',JSON.stringify(w.result)).select('id').maybeSingle()
-  if(update.error||!update.data)throw Error('成绩已经变化，请刷新后重试')
-  return reply({pending:next.pending,score:next.score})
- }catch(e){const code=aiFailureCode(e);console.warn('Lulu AI retry failed',{code,status:e?.status||null});return reply({error:'补评未完成（'+code+'），原答卷及成绩已保留',code,providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
+ const owner=await bankOwner()
+ try{return reply(await recoverWork(service(),data.id,{owner}))}
+ catch(e){const code=aiFailureCode(e);return reply({error:'补评未完成：'+e.message,code,providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
 }
 if(action==='manualReview'){
  const owned=await teacher('list'),db=service();const {data:w}=await db.from('xx_studio_work').select('id,task,result').eq('id',data.id).single();

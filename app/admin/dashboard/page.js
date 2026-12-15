@@ -68,6 +68,7 @@ export default function AdminDashboardPage() {
         <div className="bg-white rounded-xl p-6 shadow-sm">
           <h2 className="font-bold mb-4" style={{ color: '#111827' }}>快捷操作</h2>
           <div className="space-y-2">
+            <Link href="/admin/ai-hub" className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 transition text-sm text-gray-700"><span>◉</span> AI Hub 模型管理中心</Link>
             <Link href="/admin/gallery" className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 transition text-sm" style={{ color: '#374151' }}>
               <span>🖼️</span> 管理阅览室作品
             </Link>
