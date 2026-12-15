@@ -8,7 +8,7 @@ export async function recoverWork(db,id,{owner=null,automatic=false}={}){
  if(te||!t||!validProfile(t.answer.gradingProfile)||!calibrated(t.answer))throw Error('作业未启用有效AI评分或无权访问')
  if(!w.result?.details?.some(d=>d.pending&&d.smartPending&&!d.teacherMarked))return {skipped:true,pending:w.result?.pending||0}
  const old=w.result
- async function save(next){next.reviewVersion=crypto.randomUUID();const u=await db.from('xx_studio_work').update({result:next}).eq('id',w.id).eq('task',w.task).eq('result',JSON.stringify(old)).select('id').maybeSingle();if(u.error||!u.data)throw Error('成绩已经变化，请刷新后重试')}
+ async function save(next){next.reviewVersion=crypto.randomUUID();const u=await db.rpc('lulu_save_grade_result',{p_work:w.id,p_task:w.task,p_previous:old,p_next:next,p_signature:t.answer.aiCalibration.signature});if(u.error)throw Error('评分结果写入失败：'+u.error.message);if(!u.data)throw Error('成绩或评分配置已经变化，请刷新后重试')}
  let fresh
  try{fresh=await gradeWithGate(db,t.answer,{file:w.document},{purpose:automatic?'queue':'recovery'})}
  catch(e){const code=aiFailureCode(e);if(automatic){const attempts=Number(old.aiRetryAttempts||0)+(['busy','cooldown'].includes(code)?0:1);const delay=['busy','cooldown'].includes(code)?120:Math.min(3600,120*2**Math.min(attempts,5));await save({...old,aiError:code,providerCode:e.providerCode||null,aiRetryAttempts:attempts,aiRetryAt:new Date(Date.now()+delay*1000).toISOString()})}throw e}

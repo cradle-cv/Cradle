@@ -16,7 +16,7 @@ export async function POST(req){
  if(!b||!b.answer?.criteria||!b.answer?.gradingProfile)return Response.json({error:'bank changed'},{status:409})
  const a={...b.answer,gradingModel:p.model,gradingRequirements:b.body}
  const signature=teacherApproval(a,'maintenance-probe').signature
- try{const result=await gradeWithGate(db,a,p.stage==='reference'?a.masterDoc:a.sourceDoc);return Response.json({model:p.model,stage:p.stage,bankRevision:b.bank_revision,signature,oldSignature:b.answer.aiCalibration?.signature,autoTotal:a.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0),score:result.score,pending:result.pending,usage:result.usage})}
+ try{const result=await gradeWithGate(db,a,p.stage==='reference'?a.masterDoc:a.sourceDoc);return Response.json({model:p.model,stage:p.stage,bankRevision:b.bank_revision,signature,oldSignature:b.answer.aiCalibration?.signature,autoTotal:a.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0),score:result.score,pending:result.pending,usage:result.usage,uncertainItems:result.details.filter(d=>d.pending).map(d=>({key:d.key,label:d.label,points:d.total,reason:d.checks?.[0]?.actual}))})}
  catch(e){return Response.json({model:p.model,stage:p.stage,error:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},{status:503})}
  }catch{return Response.json({error:'diagnostic unavailable'},{status:500})}
 }
