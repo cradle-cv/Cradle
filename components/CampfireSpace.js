@@ -47,23 +47,47 @@ function Mixer({mix,save,vol,setVol,source,api,song,capo,change,close}){
  </aside>
 }
 
+// Anchors measured in the native 1672 x 941 campfire photograph.
+// Each point sits just to the nut side of its corresponding fret wire.
+const capoAnchors=[
+ [1390,640,0.96],[1377,643,0.96],[1338,647,0.97],
+ [1297,651,0.98],[1255,655,0.99],[1211,660,1.00],
+ [1167,665,1.01],[1124,669,1.02],[1084,674,1.03],
+ [1045,678,1.04],[1010,682,1.05],[976,686,1.06],[944,690,1.07]
+]
 function CapoRitual({capo,change}){
- const x=capo?22+capo*17.5:12
- return <aside className="cf-capo-ritual" aria-label={'变调夹 '+(capo?capo+' 品':'未夹')}>
-  <div className="cf-capo-top"><button title="减号键降一品" aria-label="降低变调夹一品" disabled={capo===0} onClick={()=>change(capo-1)}>−</button><span key={capo} className="cf-capo-mark">CAPO {capo?capo+' 品':'OPEN'}</span><button title="等号键升一品" aria-label="升高变调夹一品" disabled={capo===12} onClick={()=>change(capo+1)}>＋</button></div>
-  <svg viewBox="0 0 260 64" width="100%" aria-hidden="true">
-   <defs><linearGradient id="cfCapoWood"><stop stopColor="#49311f"/><stop offset="1" stopColor="#201a15"/></linearGradient><linearGradient id="cfCapoMetal"><stop stopColor="#fce6bd"/><stop offset=".45" stopColor="#bda478"/><stop offset="1" stopColor="#54452e"/></linearGradient></defs>
-   <rect x="20" y="8" width="231" height="42" rx="5" fill="url(#cfCapoWood)" stroke="#b69a64"/>
-   {Array.from({length:13},(_,i)=><g key={i}><path d={'M'+(25+i*17.5)+' 8v42'} stroke={i===0?'#ecd2a6':'#a58965'} strokeWidth={i===0?3:1}/>{i>0&&<text x={16+i*17.5} y="62" textAnchor="middle" fill="#d6bb93" fontSize="8">{i}</text>}</g>)}
-   {Array.from({length:6},(_,i)=><path key={i} d={'M20 '+(13+i*6.5)+'h231'} stroke="#f2d9ae" strokeWidth={1.25-i*.12} opacity=".83"/>)}
-   <g style={{transform:'translateX('+x+'px)',transition:'transform .32s cubic-bezier(.2,.8,.2,1), opacity .2s',opacity:capo?1:.23}}>
-    <rect x="-6" y="3" width="12" height="52" rx="4" fill="url(#cfCapoMetal)" stroke="#ffdf9a"/>
-    <rect x="-3" y="9" width="6" height="40" rx="2" fill="#29231e"/>
-    <path d="M0 4 Q14 -2 14 12 L14 41 Q14 51 5 55" fill="none" stroke="#bca27d" strokeWidth="3"/>
-   </g>
-  </svg>
-  <small>− 降一品 · = / ＋ 升一品</small>
- </aside>
+ const [x,y,scale]=capoAnchors[capo]||capoAnchors[0]
+ return <>
+  <div className="cf-capo-frame" aria-hidden="true">
+   <svg viewBox="0 0 1672 941" preserveAspectRatio="none">
+    <defs>
+     <linearGradient id="cfCapoMetal" x1="0" y1="0" x2="1" y2="0"><stop stopColor="#3d3530"/><stop offset=".26" stopColor="#a99477"/><stop offset=".48" stopColor="#e5c69b"/><stop offset=".66" stopColor="#78634e"/><stop offset="1" stopColor="#292421"/></linearGradient>
+     <mask id="cfCapoOcclusion" maskUnits="userSpaceOnUse" x="0" y="0" width="1672" height="941">
+      <rect width="1672" height="941" fill="white"/>
+      <path d="M1295 608 Q1295 595 1309 599 Q1324 604 1327 622 L1314 636 Q1339 637 1343 653 L1349 690 Q1353 726 1333 751 L1315 786 L1280 806 L1239 778 L1228 751 Q1228 733 1238 719 L1234 696 Q1218 678 1230 655 Q1241 642 1254 651 L1277 676 Q1262 651 1271 640 Q1281 629 1298 637 Z" fill="black"/>
+     </mask>
+    </defs>
+    <g mask="url(#cfCapoOcclusion)">
+     <g className="cf-capo-slide" style={{transform:'translate('+x+'px,'+y+'px) rotate(-8deg) scale('+scale+')',opacity:capo?1:0}}>
+      <g key={capo} className="cf-capo-clamp">
+       <rect x="-10" y="-40" width="19" height="80" rx="7" fill="#110e0c" opacity=".65" transform="translate(3 3)"/>
+       <rect x="-8" y="-42" width="16" height="84" rx="5" fill="url(#cfCapoMetal)" stroke="#44342a" strokeWidth="1.2"/>
+       <rect x="-3" y="-33" width="7" height="66" rx="2" fill="#302720" stroke="#77604b" strokeWidth=".6"/>
+       <path d="M5 -40 Q17 -43 18 -28 L18 28 Q17 43 5 43" stroke="#9b7f5f" strokeWidth="5" fill="none" strokeLinecap="round"/>
+       <path d="M16 -36 L30 -56 Q34 -59 37 -55 L35 -50 L21 -27" fill="url(#cfCapoMetal)" stroke="#4f4035" strokeWidth="1"/>
+       <path d="M-5 -37 V-6" stroke="#e5c49c" strokeWidth="1.5" opacity=".65"/>
+       <circle cx="17" cy="-30" r="3.5" fill="#4a3b30" stroke="#bc9e75"/>
+      </g>
+     </g>
+    </g>
+   </svg>
+  </div>
+  <div className="cf-capo-compact" aria-label={'变调夹 '+(capo?capo+' 品':'未夹')}>
+   <button title="减号键降一品" aria-label="降低变调夹一品" disabled={capo===0} onClick={()=>change(capo-1)}>−</button>
+   <span key={capo} className="cf-capo-mark" aria-live="polite">CAPO {capo?capo+' 品':'OPEN'}</span>
+   <button title="等号键升一品" aria-label="升高变调夹一品" disabled={capo===12} onClick={()=>change(capo+1)}>＋</button>
+  </div>
+ </>
 }
 export default function CampfireSpace() {
   const api=useRef(null),listener=useRef(null)
@@ -346,12 +370,12 @@ export default function CampfireSpace() {
       @media(max-width:800px){.cf-dial{right:3%}.cf-grip{align-self:end;width:167px;padding:5px}.cf-dial button{min-width:25px}.cf-banks{font-size:13px}}
       @media(max-aspect-ratio:4/5){.cf-room .cf-dial{right:3%;width:min(38vw,21dvh)}.cf-grip{width:min(40vw,175px);margin-top:5px}.cf-grip strong{font-size:15px}.cf-grip small{font-size:11px}.cf-grip svg{width:55%;max-height:12dvh}}
       @media(max-height:540px) and (orientation:landscape){.cf-dial{right:4%;top:52px;width:min(22vw,30dvh)}.cf-grip{position:absolute;right:100%;top:0;width:148px;padding:4px}.cf-grip strong{font-size:16px}.cf-grip svg{max-height:25dvh}}
-      .cf-capo-ritual{position:fixed;bottom:12%;left:3%;width:min(245px,32vw);z-index:3;background:#0b1519dc;border:1px solid #f6d6b144;border-radius:13px;padding:6px 10px;text-align:center;box-shadow:0 8px 26px #0006;color:#f6d6b1}
-      .cf-capo-top{display:flex;justify-content:space-between;align-items:center;gap:4px}.cf-capo-top button{min-height:27px!important;padding:0 8px!important;font-size:18px}.cf-capo-top button:disabled{opacity:.3}.cf-capo-mark{font:600 13px monospace;letter-spacing:1px;animation:cfCapoFlash .45s ease-out}.cf-capo-ritual small{font-size:10px;opacity:.75}.cf-capo-ritual svg{display:block}
+      .cf-capo-frame{position:absolute;left:50%;top:50%;width:min(100vw,194dvh);height:min(100dvh,64vw);transform:translate(-50%,-50%);pointer-events:none;z-index:1}.cf-capo-frame svg{display:block;width:100%;height:100%;overflow:visible}.cf-capo-slide{transform-origin:0 0;transition:transform .34s cubic-bezier(.2,.8,.2,1),opacity .18s}.cf-capo-clamp{transform-origin:0 0;animation:cfClamp .36s ease-out}@keyframes cfClamp{0%{transform:scaleX(1.28);filter:brightness(1.22)}72%{transform:scaleX(.94)}100%{transform:scaleX(1);filter:brightness(1)}}
+      .cf-capo-compact{position:fixed;bottom:12%;right:3%;z-index:3;display:flex;align-items:center;gap:3px;border-radius:20px;padding:2px 5px;background:#101b20b8;border:1px solid #f6d6b133;color:#f6d6b1}.cf-capo-compact button{min-height:30px!important;padding:0 8px!important;font-size:17px}.cf-capo-compact button:disabled{opacity:.3}.cf-capo-mark{font:600 11px monospace;letter-spacing:.6px;animation:cfCapoFlash .45s ease-out}
       @keyframes cfCapoFlash{from{color:#fff6dc;text-shadow:0 0 12px #ffaf56}to{color:#f6d6b1}}
       .cf-note-chords{display:flex;flex-wrap:wrap;gap:5px;max-height:26%;overflow:auto}.cf-note-chords button{border:1px solid #e7cda744;border-radius:7px;background:#ffffff08;font-family:monospace}.cf-note-chords button[aria-pressed=true]{background:#ffcf8a22;border-color:#ffcf8a}.cf-note-edit{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.cf-note-edit input{min-width:0;flex:1;background:#ffffff0c;border:1px solid #e7cda744;border-radius:7px;color:inherit;padding:8px}
-      @media(max-width:600px){.cf-capo-ritual{left:2%;bottom:11%;width:min(165px,42vw);padding:3px 5px}.cf-capo-ritual small{font-size:9px}.cf-capo-mark{font-size:11px}}
-      @media(prefers-reduced-motion:reduce){.cf-light,.cf-capo-mark{animation:none}.cf-capo-ritual svg g{transition:none!important}}
+      @media(max-width:600px){.cf-capo-compact{right:2%;bottom:11%;padding:1px 3px}.cf-capo-mark{font-size:10px}}
+      @media(prefers-reduced-motion:reduce){.cf-light,.cf-capo-mark,.cf-capo-clamp{animation:none}.cf-capo-slide{transition:none}}
     `}</style>
   </main>
 }
