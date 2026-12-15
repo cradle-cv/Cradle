@@ -12,6 +12,7 @@ export async function recoverWork(db,id,{owner=null,automatic=false}={}){
  let fresh
  try{fresh=await gradeWithGate(db,t.answer,{file:w.document},{purpose:automatic?'queue':'recovery'})}
  catch(e){const code=aiFailureCode(e);if(automatic){const attempts=Number(old.aiRetryAttempts||0)+(['busy','cooldown'].includes(code)?0:1);const delay=['busy','cooldown'].includes(code)?120:Math.min(3600,120*2**Math.min(attempts,5));await save({...old,aiError:code,providerCode:e.providerCode||null,aiRetryAttempts:attempts,aiRetryAt:new Date(Date.now()+delay*1000).toISOString()})}throw e}
+ const latest=await db.from('xx_studio_items').select('signature:answer->aiCalibration->>signature').eq('id',w.task).maybeSingle();if(latest.error||latest.data?.signature!==t.answer.aiCalibration.signature)throw Error('评分模型已更新，请重新补评');
  const next=mergeAiRetry(old,fresh);delete next.aiError;delete next.aiRetryAt;delete next.aiRetryAttempts;delete next.providerCode
  if(automatic&&next.pending===old.pending){next.aiRetryAttempts=8;next.aiError='needs_review'}
  await save(next)

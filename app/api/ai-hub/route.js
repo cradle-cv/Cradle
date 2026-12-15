@@ -1,6 +1,6 @@
 import {requireAdmin} from '@/lib/serverAuth'
 import {publicModels,validModel,modelConfigured,callModel} from '@/lib/ai-hub.mjs'
-import {gradeWithGate,aiFailureCode} from '../lulu-smart/ai-grade.mjs'
+import {gradeWithGate,aiFailureCode,teacherApproval,calibrated} from '../lulu-smart/ai-grade.mjs'
 import {recoverWork} from '../lulu-smart/recover-work.mjs'
 export const runtime='nodejs'
 export const maxDuration=60
@@ -8,9 +8,9 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 export async function GET(req){
  const auth=await requireAdmin(req);if(auth.error)return auth.error
  const db=auth.db
- const [s,g,e,t]=await Promise.all([db.from('cradle_ai_hub_settings').select('default_model,auto_enabled,paid_auto_enabled,last_worker_at,last_worker_status,updated_at').eq('id',1).single(),db.from('lulu_ai_gate').select('id,last_code,provider_code,lease_until,cooldown_until,usage_month,month_calls'),db.from('cradle_ai_hub_events').select('id,created_at,module,model,purpose,status,provider_code,input_tokens,output_tokens,duration_ms').order('created_at',{ascending:false}).limit(40),db.rpc('cradle_ai_hub_tasks')])
- if(s.error||g.error||e.error||t.error)return reply({error:'读取AI Hub失败'},503)
- return reply({settings:s.data,models:publicModels().map(m=>({...m,state:g.data.find(v=>v.id===m.gate)||null})),events:e.data,tasks:t.data,modules:[{id:'lulu',name:'彔彔 Office 智能评分',connected:true},{id:'xiaoxin',name:'小信教学助手',connected:false},{id:'cyberclass',name:'Cyberclass',connected:false},{id:'residency',name:'驻地心象',connected:false},{id:'pei',name:'配配识别',connected:false},{id:'trip',name:'旅行翻译',connected:false},{id:'rike',name:'艺术阅览室',connected:false},{id:'closet',name:'衣橱',connected:false}]})
+ const [s,g,e,t,b]=await Promise.all([db.from('cradle_ai_hub_settings').select('default_model,auto_enabled,paid_auto_enabled,last_worker_at,last_worker_status,updated_at').eq('id',1).single(),db.from('lulu_ai_gate').select('id,last_code,provider_code,lease_until,cooldown_until,usage_month,month_calls'),db.from('cradle_ai_hub_events').select('id,created_at,module,model,purpose,status,provider_code,input_tokens,output_tokens,duration_ms').order('created_at',{ascending:false}).limit(40),db.rpc('cradle_ai_hub_tasks'),db.from('lulu_office_bank').select('id,title,bank_revision,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel').is('bank_deleted_at',null).not('answer->>gradingProfile','is',null).order('created_at',{ascending:false})])
+ if(s.error||g.error||e.error||t.error||b.error)return reply({error:'读取AI Hub失败'},503)
+ return reply({settings:s.data,models:publicModels().map(m=>({...m,state:g.data.find(v=>v.id===m.gate)||null})),events:e.data,tasks:t.data,banks:b.data,modules:[{id:'lulu',name:'彔彔 Office 智能评分',connected:true},{id:'xiaoxin',name:'小信教学助手',connected:false},{id:'cyberclass',name:'Cyberclass',connected:false},{id:'residency',name:'驻地心象',connected:false},{id:'pei',name:'配配识别',connected:false},{id:'trip',name:'旅行翻译',connected:false},{id:'rike',name:'艺术阅览室',connected:false},{id:'closet',name:'衣橱',connected:false}]})
 }
 export async function POST(req){
  const auth=await requireAdmin(req);if(auth.error)return auth.error
@@ -27,6 +27,27 @@ export async function POST(req){
   if(d.model==='deepseek-flash'&&d.confirmPaid!==true)return reply({error:'请确认按量计费'},400)
   const result=await gradeWithGate(db,{gradingModel:d.model},null,{purpose:'health',grade:async()=>{const r=await callModel(d.model,[{role:'system',content:'只回复 OK，不要输出其他内容。'},{role:'user',content:'OK'}],{maxTokens:32,timeoutMs:12000});if(!r.content?.trim())throw Error('模型返回空内容');return {model:d.model,usage:r.usage}}})
   return reply({ok:true,model:result.model,usage:result.usage})
+ }
+ if(d.action==='validate_model'||d.action==='apply_model'){
+  if(typeof d.bank!=='string'||!/^[a-f0-9-]{36}$/i.test(d.bank)||!Number.isInteger(d.revision)||!validModel(d.model)||!modelConfigured(d.model))return reply({error:'题目或候选模型无效'},400)
+  if(d.model==='deepseek-flash'&&d.confirmPaid!==true)return reply({error:'请确认按量计费'},400)
+  const {data:b,error:be}=await db.from('lulu_office_bank').select('answer,bank_revision').eq('id',d.bank).eq('bank_revision',d.revision).is('bank_deleted_at',null).maybeSingle()
+  if(be||!b||!calibrated(b.answer))return reply({error:'原题配置已变更或尚未校准，请在Lulu处理'},409)
+  if((b.answer.gradingModel||'glm-4.7-flash')===d.model)return reply({error:'请选择不同的候选模型'},400)
+  if(d.action==='apply_model'){
+   if(d.confirmed!==true||typeof d.includePublished!=='boolean')return reply({error:'请确认升级范围'},400)
+   const {data,error}=await db.rpc('cradle_ai_hub_apply_model',{p_bank:d.bank,p_revision:d.revision,p_model:d.model,p_include_published:d.includePublished,p_admin:auth.user.username||auth.user.id})
+   if(error)throw Error(error.message)
+   return reply(data)
+  }
+  if(!['reference','source'].includes(d.stage))return reply({error:'无效试评阶段'},400)
+  const clear=await db.from('cradle_ai_hub_validations').delete().eq('bank_id',d.bank).eq('bank_revision',d.revision).eq('model',d.model).eq('stage',d.stage);if(clear.error)throw Error('清理旧验证失败')
+  const answer={...b.answer,gradingModel:d.model},signature=teacherApproval(answer,'hub-validation').signature
+  const result=await gradeWithGate(db,answer,d.stage==='reference'?answer.masterDoc:answer.sourceDoc,{purpose:'upgrade_validation'})
+  const autoTotal=answer.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0)
+  const saved=await db.from('cradle_ai_hub_validations').upsert({bank_id:d.bank,bank_revision:d.revision,model:d.model,old_signature:b.answer.aiCalibration.signature,new_signature:signature,stage:d.stage,score:result.score,pending:result.pending,auto_total:autoTotal,checked_at:new Date().toISOString()})
+  if(saved.error)throw Error('保存模型验证结果失败')
+  return reply({score:result.score,pending:result.pending,autoTotal,model:d.model,stage:d.stage})
  }
  if(d.action==='retry'){
   if(typeof d.task!=='string'||!/^[a-f0-9-]{36}$/i.test(d.task))return reply({error:'无效作业'},400)
