@@ -1,5 +1,5 @@
 import {auditCriteria as audit} from './audit.mjs'
-import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry} from './ai-grade.mjs'
+import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry,gradeWithGate} from './ai-grade.mjs'
 import {resumeChecks} from './resume.mjs'
 import {inspect,gradeOperations} from '../xiaoxin-studio/operations.mjs'
 import {scoreLocal} from '@/lib/lulu-local-score'
@@ -173,9 +173,9 @@ if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  }
  if(action==='bankAiSample'){
   if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请上传2 MB以内的Word答卷')
-  return reply(await gradeAi(answer,{file:data.file}))
+  return reply(await gradeWithGate(service(),answer,{file:data.file}))
  }
- const trial=await calibrateAi(answer)
+ const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d))
  if(data.apply&&trial.passed){
   answer.aiCalibration=trial.calibration;delete answer.unverified
   const r=await db.from('lulu_office_bank').update({answer,bank_revision:b.bank_revision+1}).eq('id',b.id).eq('owner_name',owner).eq('bank_revision',b.bank_revision).is('bank_deleted_at',null).select('id').single()
@@ -209,7 +209,7 @@ if(action==='createOffice'){
  throw Error('自动评分须选择可识别的唯一段落与属性')
 }return {label,category,target,mode,pts,expected:mode==='manual'?'':val(matches[0],mode)}})
 const answer={criteria,sourceDoc:docs[0],masterDoc:docs[1]}
-if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingRequirements=body;const trial=await calibrateAi(answer);if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
+if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingRequirements=body;const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d));if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
 if(data.bankOnly){
  const issues=auditCriteria(answer)
  if(issues.length)answer.unverified=issues
@@ -228,7 +228,7 @@ if(action==='bankAiRetry'){
  if(te||!t||!validProfile(t.answer.gradingProfile)||!calibrated(t.answer))throw Error('作业未启用有效AI评分或无权访问')
  if(!w.result?.details?.some(d=>d.pending&&d.smartPending&&!d.teacherMarked))return reply({skipped:true,pending:w.result?.pending||0})
  try{
-  const fresh=await retryGradeAi(t.answer,{file:w.document})
+  const fresh=await gradeWithGate(db,t.answer,{file:w.document})
   const next=mergeAiRetry(w.result,fresh)
   if(next.pending===w.result.pending)return reply({pending:next.pending,unchanged:true})
   next.reviewVersion=crypto.randomUUID()
@@ -236,7 +236,7 @@ if(action==='bankAiRetry'){
   const update=await db.from('xx_studio_work').update({result:next}).eq('id',w.id).eq('task',w.task).eq('result',JSON.stringify(w.result)).select('id').maybeSingle()
   if(update.error||!update.data)throw Error('成绩已经变化，请刷新后重试')
   return reply({pending:next.pending,score:next.score})
- }catch(e){const code=aiFailureCode(e);console.warn('Lulu AI retry failed',{code,status:e?.status||null});return reply({error:'补评未完成（'+code+'），原答卷及成绩已保留',code},503)}
+ }catch(e){const code=aiFailureCode(e);console.warn('Lulu AI retry failed',{code,status:e?.status||null});return reply({error:'补评未完成（'+code+'），原答卷及成绩已保留',code,providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
 }
 if(action==='manualReview'){
  const owned=await teacher('list'),db=service();const {data:w}=await db.from('xx_studio_work').select('id,task,result').eq('id',data.id).single();
@@ -257,6 +257,7 @@ const {data:t,error}=await db.from('xx_studio_items').select('id,title,body,answ
 if(action==='info')return reply({title:t.title,body:t.body,sourceDoc:t.answer.sourceDoc||null,fields:t.answer.fields||[],criteria:t.answer.criteria,rubric:t.answer.operations?.rubric||t.answer.rules?.map(r=>r.desc+"（"+r.pts+"分）"),original:t.answer.original,picture:t.answer.picture});
 const name=String(data.name||'').trim().slice(0,30);if(!name)throw Error('请填写课堂姓名');
 let ip=req.headers.get('x-forwarded-for')?.split(',')[0]||'local',k=ip+data.id+name;if(Date.now()-(limits.get(k)||0)<5000)throw Error('请稍候再提交');if(limits.size>10000)limits.clear();limits.set(k,Date.now());
-let result;if(t.answer.criteria){read();if(validProfile(t.answer.gradingProfile)){try{if(!calibrated(t.answer))throw Error('AI评分校准失效');result=await retryGradeAi(t.answer,{file:data.file})}catch(e){const code=aiFailureCode(e);console.warn('Lulu AI submission grading failed',{code,status:e?.status||null});result=pendingAi(t.answer.criteria,'AI评分暂未完成，答卷已保存，可稍后补评');result.aiError=code}}else result=gradeCriteria(t.answer,data.file,data.fileName)}else if(t.answer.operations){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');result=gradeOperations(Buffer.from(t.answer.masterDoc.file,'base64'),Buffer.from(data.file,'base64'),t.answer.operations)}else if(t.answer.rules){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');const j=await scoreLocal(data.file,'docx',t.answer.rules);if(!j.max||!Array.isArray(j.details)||j.details.length!==t.answer.rules.length)throw Error('文件评分未完成，请检查 docx 后重试');result={score:Math.round(100*j.total/j.max),details:j.details.map(d=>({key:d.id,label:d.desc,matched:d.pts,total:d.max,unit:'分'}))}}else result=compare(t.answer.ref,read(),t.answer.fields);
-let registered_student_id=null;if(data.registration){const reg=data.registration;if(typeof reg.id!=='string'||typeof reg.cls!=='string')throw Error('请重新登记小信身份');const match=await db.from('aistudy_students').select('id').eq('id',reg.id).eq('cls',reg.cls).eq('name',name).maybeSingle();if(match.error||!match.data)throw Error('小信登记信息不一致，请切换身份后重试');registered_student_id=match.data.id}const write=await db.from('xx_studio_work').insert({task:t.id,registered_student_id,student_name:name,document:data.file,result});if(write.error)throw Error('未能保存答卷，请重试');return reply(result)}
+const aiEnabled=!!t.answer.criteria&&validProfile(t.answer.gradingProfile);
+let result;if(t.answer.criteria){read();if(aiEnabled){result=pendingAi(t.answer.criteria,'答卷已保存，等待AI评分');result.aiError='queued'}else result=gradeCriteria(t.answer,data.file,data.fileName)}else if(t.answer.operations){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');result=gradeOperations(Buffer.from(t.answer.masterDoc.file,'base64'),Buffer.from(data.file,'base64'),t.answer.operations)}else if(t.answer.rules){if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请选择 2 MB 以内的 Word 文件');const j=await scoreLocal(data.file,'docx',t.answer.rules);if(!j.max||!Array.isArray(j.details)||j.details.length!==t.answer.rules.length)throw Error('文件评分未完成，请检查 docx 后重试');result={score:Math.round(100*j.total/j.max),details:j.details.map(d=>({key:d.id,label:d.desc,matched:d.pts,total:d.max,unit:'分'}))}}else result=compare(t.answer.ref,read(),t.answer.fields);
+let registered_student_id=null;if(data.registration){const reg=data.registration;if(typeof reg.id!=='string'||typeof reg.cls!=='string')throw Error('请重新登记小信身份');const match=await db.from('aistudy_students').select('id').eq('id',reg.id).eq('cls',reg.cls).eq('name',name).maybeSingle();if(match.error||!match.data)throw Error('小信登记信息不一致，请切换身份后重试');registered_student_id=match.data.id}const write=await db.from('xx_studio_work').insert({task:t.id,registered_student_id,student_name:name,document:data.file,result}).select('id').single();if(write.error||!write.data)throw Error('未能保存答卷，请重试');if(aiEnabled){let next;try{if(!calibrated(t.answer))throw Error('AI评分校准失效');next=await gradeWithGate(db,t.answer,{file:data.file});next.reviewVersion=crypto.randomUUID()}catch(e){const code=aiFailureCode(e);next={...result,aiError:code,providerCode:e.providerCode||null};console.warn('Lulu AI submission grading deferred',{code,status:e.status||null,providerCode:e.providerCode||null})}const saved=await db.from('xx_studio_work').update({result:next}).eq('id',write.data.id).eq('result',JSON.stringify(result)).select('id').maybeSingle();if(!saved.error&&saved.data)result=next}return reply(result)}
 return reply({error:'未知操作'},400)}catch(e){return reply({error:e.message},400)}}

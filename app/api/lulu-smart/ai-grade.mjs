@@ -62,17 +62,29 @@ export async function gradeAi(answer,doc,{request=fetch,timeoutMs=24000}={}){
  const data=JSON.stringify({gradingMode:gradingProfiles[answer.gradingProfile],requirements:answer.gradingRequirements,rubric,reference,submission:evidence})
  if(data.length>160000)throw Error('文档证据过长，暂不能使用AI评分')
  const r=await request('https://open.bigmodel.cn/api/paas/v4/chat/completions',{method:'POST',signal:AbortSignal.timeout(timeoutMs),headers:{Authorization:'Bearer '+process.env.ZHIPU_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.ZHIPU_TEXT_MODEL||'glm-4.7-flash',thinking:{type:'disabled'},temperature:0.1,max_tokens:7000,messages:[{role:'system',content:system},{role:'user',content:data}]})})
- if(!r.ok){const e=new Error('AI评分服务暂不可用（HTTP '+r.status+'）');e.status=r.status;throw e}
+ if(!r.ok){let providerCode=null;try{const body=await r.json();const code=String(body?.error?.code??body?.code??'');if(/^[A-Za-z0-9_]{1,32}$/.test(code))providerCode=code}catch{}const e=new Error('AI评分服务暂不可用（HTTP '+r.status+'）');e.status=r.status;e.providerCode=providerCode;const header=r.headers?.get('retry-after');e.retryAfter=header&&/^\d+$/.test(header)?Number(header):0;throw e}
  const message=(await r.json()).choices?.[0]?.message?.content
  try{return parseAiResult(message,answer.criteria,evidence)}catch{throw Error('AI评分返回格式异常')}
 }
 export async function calibrateAi(answer,grade=gradeAi){
- const [reference,source]=await Promise.all([grade(answer,answer.masterDoc),grade(answer,answer.sourceDoc)])
+ const reference=await grade(answer,answer.masterDoc),source=await grade(answer,answer.sourceDoc)
  const autoTotal=answer.criteria.filter(auto).reduce((n,c)=>n+c.pts,0),manualTotal=100-autoTotal
  const passed=autoTotal>0&&reference.pending===manualTotal&&source.pending===manualTotal&&reference.score>=autoTotal*.9&&source.score<=autoTotal*.75&&reference.score-source.score>=autoTotal*.15
  return {passed,reference,source,calibration:{signature:signature(answer),passed,referenceScore:reference.score,sourceScore:source.score,autoTotal,at:new Date().toISOString()}}
 }
 
-export function aiFailureCode(e){if(e?.status===429)return 'rate_limit';if(e?.status===401||e?.status===403)return 'auth';if(e?.status>=500)return 'provider';if(e?.name==='TimeoutError'||e?.name==='AbortError')return 'timeout';if(/格式异常/.test(e?.message||''))return 'format';if(/校准/.test(e?.message||''))return 'calibration';return 'other'}
-export async function retryGradeAi(answer,doc,{grade=gradeAi,budgetMs=46000,sleep=ms=>new Promise(r=>setTimeout(r,ms)),clock=Date.now}={}){const start=clock();let last;for(let i=0;i<2;i++){const left=budgetMs-(clock()-start);if(left<4000)break;try{return await grade(answer,doc,{timeoutMs:Math.min(i===0?24000:35000,left-1000)})}catch(e){last=e;const code=aiFailureCode(e);if(!['rate_limit','timeout','provider','format'].includes(code))throw e;if(i===0&&budgetMs-(clock()-start)>6000)await sleep(1200)}}throw last||Error('AI评分超时')}
+export function aiFailureCode(e){if(['busy','cooldown'].includes(e?.code))return e.code;if(e?.status===429)return 'rate_limit';if(e?.status===401||e?.status===403)return 'auth';if(e?.status>=500)return 'provider';if(e?.name==='TimeoutError'||e?.name==='AbortError')return 'timeout';if(/格式异常/.test(e?.message||''))return 'format';if(/校准/.test(e?.message||''))return 'calibration';return 'other'}
+export async function retryGradeAi(answer,doc,{grade=gradeAi,budgetMs=46000,sleep=ms=>new Promise(r=>setTimeout(r,ms)),clock=Date.now}={}){const start=clock();let last;for(let i=0;i<2;i++){const left=budgetMs-(clock()-start);if(left<4000)break;try{return await grade(answer,doc,{timeoutMs:Math.min(i===0?24000:35000,left-1000)})}catch(e){last=e;const code=aiFailureCode(e);if(!['timeout','provider','format'].includes(code))throw e;if(i===0&&budgetMs-(clock()-start)>6000)await sleep(1200)}}throw last||Error('AI评分超时')}
 export function mergeAiRetry(old,fresh){const map=new Map(fresh.details.map(d=>[String(d.key),d]));const details=old.details.map(d=>{const n=map.get(String(d.key));return d.pending&&d.smartPending&&!d.teacherMarked&&n&&!n.pending&&n.total===d.total?n:d});return {...old,details,score:Math.round(details.reduce((s,d)=>s+(d.pending?0:d.matched),0)*10)/10,pending:details.reduce((s,d)=>s+(d.pending?d.total:0),0)}}
+
+// One provider lease shared by all Lulu scoring requests across server instances.
+// Database cooldown is authoritative; never fall back to a different paid model.
+export async function gradeWithGate(db,answer,doc,{grade=retryGradeAi,uuid=()=>crypto.randomUUID()}={}){
+ const token=uuid();
+ const claim=await db.rpc('lulu_ai_claim',{p_token:token});
+ if(claim.error)throw Error('AI评分调度暂不可用');
+ if(!claim.data?.ok){const e=Error(claim.data?.code==='cooldown'?'AI模型限流冷却中，答卷已保留':'已有答卷正在AI评分，请稍后补评');e.code=claim.data?.code||'busy';e.providerCode=claim.data?.provider_code||null;e.retryAt=claim.data?.until;throw e}
+ let code='ok',providerCode=null,cooldown=0;
+ try{return await grade(answer,doc)}catch(e){code=aiFailureCode(e);providerCode=e.providerCode||null;if(code==='rate_limit')cooldown=Math.min(3600,Math.max(120,e.retryAfter||0));console.warn('Lulu AI provider failure',{code,status:e.status||null,providerCode,cooldown});throw e}
+ finally{const released=await db.rpc('lulu_ai_release',{p_token:token,p_code:code,p_provider_code:providerCode,p_cooldown:cooldown});if(released.error)console.warn('Lulu AI lease release failed')}
+}
