@@ -171,9 +171,14 @@ if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
   if(r.error||!r.data)throw Error('题目已变更，未启用AI评分，请刷新')
   return reply({applied:true,method:'teacher-confirmed'})
  }
+ if(action==='bankAiTrial'&&data.stage){
+  if(data.apply||!['reference','source'].includes(data.stage))throw Error('试评阶段无效')
+  try{const result=await gradeWithGate(service(),answer,data.stage==='reference'?answer.masterDoc:answer.sourceDoc);return reply({stage:data.stage,result,autoTotal:answer.criteria.filter(c=>c.mode!=='manual').reduce((n,c)=>n+c.pts,0)})}
+  catch(e){return reply({error:e.message||'AI试评失败',code:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
+ }
  if(action==='bankAiSample'){
   if(typeof data.file!=='string'||data.file.length>2800000)throw Error('请上传2 MB以内的Word答卷')
-  return reply(await gradeWithGate(service(),answer,{file:data.file}))
+  try{return reply(await gradeWithGate(service(),answer,{file:data.file}))}catch(e){return reply({error:e.message||'AI试评失败',code:aiFailureCode(e),providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
  }
  const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d))
  if(data.apply&&trial.passed){
