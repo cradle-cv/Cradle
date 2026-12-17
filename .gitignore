@@ -45,3 +45,6 @@ next-env.d.ts
 
 # pdfjs 运行时文件，由 scripts/copy-pdfjs.mjs 在构建前从 node_modules 复制
 /public/pdfjs/
+
+# Assembled by scripts/prepare-yuzhang.mjs
+/public/garden/yuzhang/river.mp4

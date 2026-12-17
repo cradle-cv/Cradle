@@ -1,4 +1,5 @@
 'use client'
+import GardenYuzhang from './GardenYuzhang'
 import { useEffect, useRef, useState } from 'react'
 
 // View: caption, English, plate, top/bottom pixels, focal point, zoom range, water bounds.
@@ -47,7 +48,32 @@ function renderView(g,plate,i,shot,u,t,alpha){
  }
  g.globalAlpha=1
 }
-export default function GardenCity({film=hangzhou,musicOn,toggleMusic,modeSwitch}){
+export default function GardenCity({initialCity, musicOn, toggleMusic, modeSwitch}) {
+ const [city,setCity]=useState(initialCity)
+ useEffect(()=>{
+   setCity(new URL(window.location.href).searchParams.get('city')==='yuzhang'?'yuzhang':'hangzhou')
+ },[])
+ function choose(next){
+   if(next===city)return
+   if(musicOn)toggleMusic()
+   const url=new URL(window.location.href)
+   url.searchParams.set('mode','city')
+   url.searchParams.set('city',next)
+   window.history.replaceState(null,'',url.pathname+url.search+url.hash)
+   setCity(next)
+ }
+ const cities=<strong>
+   <span className="garden-mode" role="group" aria-label="选择城市" style={{justifyContent:'center'}}>
+     <button type="button" aria-pressed={city==='hangzhou'} onClick={()=>choose('hangzhou')}>杭州 · 西湖</button>
+     <button type="button" aria-pressed={city==='yuzhang'} onClick={()=>choose('yuzhang')}>豫章</button>
+   </span>
+ </strong>
+ return city==='yuzhang'
+   ? <GardenYuzhang cities={cities} modeSwitch={modeSwitch} />
+   : <WestLake cities={cities} modeSwitch={modeSwitch} musicOn={musicOn} toggleMusic={toggleMusic}/>
+}
+
+function WestLake({film=hangzhou,musicOn,toggleMusic,modeSwitch,cities}){
  const canvas=useRef(null),clock=useRef(0),playing=useRef(false),progress=useRef(null),caption=useRef(null)
  const [index,setIndex]=useState(0),[paused,setPaused]=useState(true),[status,setStatus]=useState('正在入画…'),[attempt,retry]=useState(0)
  const [wide,setWide]=useState(false)
@@ -120,7 +146,7 @@ export default function GardenCity({film=hangzhou,musicOn,toggleMusic,modeSwitch
    {status&&<div className="lake-loading" role="status">{status} {status==='画面加载失败'&&<button type="button" onClick={()=>retry(n=>n+1)}>重试</button>}</div>}
    <button type="button" className="lake-expand" onClick={expand}>{wide?'退出全屏':'全屏'}</button>
    <div className="rsx-dock lake-dock">
-     <div className="lake-head">{modeSwitch}<strong>{film.name}</strong>
+     <div className="lake-head">{modeSwitch}{cities}
        <div className="tools">
          <button type="button" className="rsx-tool" onClick={toggle} disabled={!!status}>{paused?'播放':'暂停'}</button>
          <button type="button" className="rsx-tool" onClick={toggleMusic}>{musicOn?'止乐':'奏乐'}</button>
