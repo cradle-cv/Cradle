@@ -1,3 +1,4 @@
+import {part} from '../xiaoxin-studio/grade.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {SEED_MINI,MODELS,modelConfigured} from '../../../lib/ai-hub.mjs'
 import {aiFailureCode,calibrated,documentEvidence,gradeEvidence,gradeWithGate,mergeAiRetry,teacherApproval} from '../lulu-smart/ai-grade.mjs'
@@ -20,6 +21,11 @@ export function passed(rows,total){
 }
 function evidence(doc,answer,person=''){
  const ev=documentEvidence(doc,{resume:answer.criteria.some(c=>/简历|求职|教育背景/.test(c.label))})
+ // A successful parse and the protection flag are direct evidence for document usability.
+ const settings=part(Buffer.from(doc.file,'base64'),'word/settings.xml')
+ const protect=settings.match(/<w:documentProtection\b[^>]*>/)?.[0]
+ ev.wordFile={format:'docx',documentXMLParsed:true,hasEditableText:ev.paragraphs.some(p=>p.runs.length>0),
+  editingRestricted:!!protect&&/w:enforcement="(?:1|true|on)"/.test(protect)&&!/w:edit="none"/.test(protect)}
  // Never send names from the roster, file data, work IDs or registration data.
  const name=person.trim()
  const scrub=s=>name.length>1?s.replaceAll(name,'[姓名]'):s
@@ -37,7 +43,7 @@ export function boundedOutput(request,doc,criteria){
  const allowed=doc.paragraphs.map(p=>p.id)
  return async(url,opts)=>{
   const body=JSON.parse(opts.body)
-  const format='输出前逐项核对。仅输出 JSON 数组，恰好 '+caps.length+' 项。每项必须有 index、score、reason、paragraphs、uncertain 五个字段。按此 [index,最高分] 列表各输出一次，不得漏项或越界：'+JSON.stringify(caps)+'。score 为 0 至该项最高分之间的数值。reason 必须是非空中文短句。paragraphs 只允许答卷中的下列整数，禁止引用参考文档的段落号或编造编号：'+JSON.stringify(allowed)+'。纯页面或文档结构可用空数组。缺乏依据时 uncertain 用布尔值 true。不得为了通过格式检查改变评分规则。'
+  const format='wordFile 是答卷实际解析结果，含正文是否解析成功、是否有可编辑文本及是否限制编辑。涉及 Word 文件的可编辑性时，需结合这些字段及实际内容判断。输出前逐项核对。仅输出 JSON 数组，恰好 '+caps.length+' 项。每项必须有 index、score、reason、paragraphs、uncertain 五个字段。按此 [index,最高分] 列表各输出一次，不得漏项或越界：'+JSON.stringify(caps)+'。score 为 0 至该项最高分之间的数值。reason 必须是非空中文短句。paragraphs 只允许答卷中的下列整数，禁止引用参考文档的段落号或编造编号：'+JSON.stringify(allowed)+'。纯页面或文档结构可用空数组。缺乏依据时 uncertain 用布尔值 true。不得为了通过格式检查改变评分规则。'
   body.messages[0].content+='\n'+format
   return request(url,{...opts,body:JSON.stringify(body)})
  }
