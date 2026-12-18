@@ -1,3 +1,4 @@
+import {recoveryScope,recoverSeed} from '../seed-recovery.mjs'
 import {createHash} from 'node:crypto'
 import {serviceDb} from '@/lib/serverAuth'
 import {recoverWork} from '../../lulu-smart/recover-work.mjs'
@@ -10,14 +11,16 @@ export async function POST(req){
  const db=serviceDb()
  let token,claimed=false,status='idle'
  try{
-  const {ticket,probe}=await req.json()
+  const {ticket,probe,recovery}=await req.json()
+  if(recovery!==undefined&&(probe!==undefined||!recoveryScope(recovery)))return Response.json({error:'invalid recovery'},{status:400})
   // Bind one-time test tickets to the exact fixture. Production job tickets cannot run probes.
   if(probe!==undefined&&!['reference','source'].includes(probe))return Response.json({error:'invalid probe'},{status:400})
-  const prefix=probe?'seed-check:'+probe+':':''
+  const prefix=recovery?recoveryScope(recovery):probe?'seed-check:'+probe+':':''
   if(typeof ticket!=='string'||!/^[a-f0-9-]{36}$/.test(ticket))return Response.json({error:'invalid ticket'},{status:403})
   const now=new Date().toISOString()
   const {data:p,error}=await db.from('cradle_ai_hub_tickets').update({used_at:now}).eq('ticket_hash',createHash('sha256').update(prefix+ticket).digest('hex')).is('used_at',null).gt('expires_at',now).select('ticket_hash').maybeSingle()
   if(error||!p)return Response.json({error:'invalid ticket'},{status:403})
+  if(recovery)return Response.json(await recoverSeed(db,recovery))
   if(probe){
    if(!modelConfigured(SEED_MINI))return Response.json({status:'not_configured'},{status:503})
    return Response.json(await probeSeedGrade(db,probe))
