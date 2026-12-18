@@ -1,4 +1,4 @@
-import {getHubDefault,isPaidModel,SEED_MINI} from '../../../lib/ai-hub.mjs'
+import {getHubDefault,isPaidModel,isQwenPilot,publicModels,SEED_MINI} from '../../../lib/ai-hub.mjs'
 import {recoverWork} from './recover-work.mjs'
 import {auditCriteria as audit} from './audit.mjs'
 import {validProfile,calibrated,gradeAi,calibrateAi,pendingAi,teacherApproval,retryGradeAi,aiFailureCode,mergeAiRetry,gradeWithGate,validModel,gradingModel,modelConfigured} from './ai-grade.mjs'
@@ -157,12 +157,12 @@ function checkBeforePublish(answer){
 }
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
 if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
-if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');const defaultGradingModel=await getHubDefault(db);return reply({banks:b.data.map(x=>({...x,defaultGradingModel,seedConfigured:modelConfigured(SEED_MINI)})),tasks:t.data})}
+if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');const defaultGradingModel=await getHubDefault(db);const gradingModels=publicModels().map(({id,name,configured,paid})=>({id,name,configured,paid}));return reply({banks:b.data.map(x=>({...x,defaultGradingModel,seedConfigured:modelConfigured(SEED_MINI)})),tasks:t.data,gradingModels})}
 if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample','bankAiConfirm'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
 if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
  if(!validProfile(data.profile)||!b.answer?.criteria||!b.answer?.masterDoc?.file||!b.answer?.sourceDoc?.file)throw Error('请选择有效评分模式及完整Word题目')
  if(data.revision!==b.bank_revision)throw Error('题目已修改，请刷新后重试')
- const model=data.model||(b.answer.gradingProfile?gradingModel(b.answer):await getHubDefault(db));if(!validModel(model))throw Error('请选择支持的评分模型');if(model===SEED_MINI&&data.confirmPaid!==true)throw Error('请确认豆包按量计费');const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body,gradingModel:model}
+ const model=data.model||(b.answer.gradingProfile?gradingModel(b.answer):await getHubDefault(db));if(!validModel(model))throw Error('请选择支持的评分模型');if((model===SEED_MINI||isQwenPilot(model))&&data.confirmPaid!==true)throw Error('请先确认使用所选计量模型');const answer={...b.answer,gradingProfile:data.profile,gradingRequirements:b.body,gradingModel:model}
  delete answer.aiCalibration
  if(action==='bankAiConfirm'){
   if(data.confirmed!==true)throw Error('请先确认已经体验AI评分并认可结果')
@@ -216,7 +216,7 @@ if(action==='createOffice'){
  throw Error('自动评分须选择可识别的唯一段落与属性')
 }return {label,category,target,mode,pts,expected:mode==='manual'?'':val(matches[0],mode)}})
 const answer={criteria,sourceDoc:docs[0],masterDoc:docs[1]}
-if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingModel=validModel(data.gradingModel)?data.gradingModel:'glm-4.7-flash';if(answer.gradingModel===SEED_MINI&&data.confirmPaid!==true)throw Error('请确认豆包按量计费');answer.gradingRequirements=body;const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d));if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
+if(data.gradingProfile&&validProfile(data.gradingProfile)){answer.gradingProfile=data.gradingProfile;answer.gradingModel=validModel(data.gradingModel)?data.gradingModel:'glm-4.7-flash';if((answer.gradingModel===SEED_MINI||isQwenPilot(answer.gradingModel))&&data.confirmPaid!==true)throw Error('请先确认使用所选计量模型');answer.gradingRequirements=body;const trial=await calibrateAi(answer,(a,d)=>gradeWithGate(service(),a,d));if(!trial.passed)throw Error('AI对照试评未通过：完成版 '+trial.reference.score+' 分，原稿 '+trial.source.score+' 分。原题未修改，请调整评分点或切换模式。');answer.aiCalibration=trial.calibration}
 if(data.bankOnly){
  const issues=auditCriteria(answer)
  if(issues.length)answer.unverified=issues
