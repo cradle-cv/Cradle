@@ -1,3 +1,4 @@
+import {applyGrade,prepareBatch,rubric} from '../../lulu/manual-grades.mjs'
 import {getHubDefault,isPaidModel,isQwenPilot,publicModels,SEED_MINI} from '../../../lib/ai-hub.mjs'
 import {recoverWork} from './recover-work.mjs'
 import {auditCriteria as audit} from './audit.mjs'
@@ -75,16 +76,12 @@ function examGrade(a,b,xml,ref,buf,idx){
  return checks
 }
 function manualResult(r,data){
- const rows=r.details||[],points=rows.length>0&&rows.every(d=>d.unit==='分')&&Math.abs(rows.reduce((n,d)=>n+d.total,0)-100)<0.001;
- const valid=(n,max)=>Number.isFinite(n)&&n>=0&&n<=max&&Math.abs(n*10-Math.round(n*10))<1e-7;
- if(typeof data.note!=='string'||data.note.length>600)throw Error('评语请控制在600字内');
- let next={...r,teacherNote:data.note.trim(),reviewVersion:crypto.randomUUID()};
- if(!points){if(r.pending||!valid(data.total,100))throw Error('请填写有效总分');return {...next,score:data.total,originalScore:r.originalScore??r.score,teacherTotal:true}}
- const marks=data.marks;if(!marks||typeof marks!=='object'||Array.isArray(marks)||Object.keys(marks).some(k=>!rows.some(d=>String(d.key)===k)))throw Error('评分项不匹配');
- next.details=rows.map(d=>{if(!Object.hasOwn(marks,d.key))return d;let v=marks[d.key];if(!valid(v,d.total))throw Error('得分超出范围或超过一位小数');if(!d.pending&&v===d.matched)return d;return {...d,matched:v,pending:false,teacherMarked:true,originalMatched:Object.hasOwn(d,'originalMatched')?d.originalMatched:d.pending?null:d.matched}});
- next.score=Math.round(next.details.reduce((s,d)=>s+(d.pending?0:d.matched),0)*10)/10;next.pending=next.details.reduce((s,d)=>s+(d.pending?d.total:0),0);return next
+ const mode=data.mode??(rubric(r).length?'items':'total')
+ if(typeof data.note!=='string')throw Error('评语格式不正确')
+ if(!data.mode&&r.teacherTotal&&r.beforeTotal)throw Error('请刷新后再修改教师总评')
+ if(!data.mode&&!r.details?.every(d=>d.unit==='分')&&data.total!=null)data={...data,mode:'total'}
+ return applyGrade(r,{...data,mode:data.mode??mode},crypto.randomUUID(),new Date().toISOString())
 }
-
 const limits=new Map()
 export async function POST(req){try{
 if(+(req.headers.get('content-length')||0)>4100000)return reply({error:'文件请小于 2 MB'},413);
@@ -243,6 +240,14 @@ if(action==='bankAiRetry'){
  const owner=await bankOwner()
  try{return reply(await recoverWork(service(),data.id,{owner}))}
  catch(e){const code=aiFailureCode(e);return reply({error:'补评未完成：'+e.message,code,providerCode:e.providerCode||null,retryAt:e.retryAt||null},503)}
+}
+if(action==='batchManualReview'){
+ const owner=await bankOwner()
+ const rows=await teacher('results',{id:data.id})
+ const changes=prepareBatch(rows,data.edits,new Date().toISOString(),()=>crypto.randomUUID())
+ const {data:count,error}=await service().rpc('lulu_batch_review',{p_owner:owner,p_task:data.id,p_changes:changes})
+ if(error||count!==changes.length)throw Error('未能批量保存，请刷新成绩后再试')
+ return reply({count})
 }
 if(action==='manualReview'){
  const owned=await teacher('list'),db=service();const {data:w}=await db.from('xx_studio_work').select('id,task,result').eq('id',data.id).single();
