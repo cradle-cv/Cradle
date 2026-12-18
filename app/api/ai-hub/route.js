@@ -1,6 +1,6 @@
 import {requireAdmin} from '@/lib/serverAuth'
 import {probeQwenGrade} from './qwen-probe.mjs'
-import {QWEN_FLASH,SEED_MINI,isPaidModel,publicModels,validModel,modelConfigured,callModel} from '@/lib/ai-hub.mjs'
+import {isQwenPilot,SEED_MINI,isPaidModel,publicModels,validModel,modelConfigured,callModel} from '@/lib/ai-hub.mjs'
 import {gradeWithGate,aiFailureCode,teacherApproval,calibrated} from '../lulu-smart/ai-grade.mjs'
 import {recoverWork} from '../lulu-smart/recover-work.mjs'
 export const runtime='nodejs'
@@ -27,8 +27,8 @@ export async function POST(req){
  if(d.action==='probe'){
   if(!validModel(d.model)||!modelConfigured(d.model))return reply({error:'模型未配置'},400)
   if(isPaidModel(d.model)&&d.confirmPaid!==true)return reply({error:'请确认按量计费'},400)
-  if(d.model===QWEN_FLASH){
-   const started=Date.now(),reference=await probeQwenGrade(db,'reference'),source=await probeQwenGrade(db,'source')
+  if(isQwenPilot(d.model)){
+   const started=Date.now(),reference=await probeQwenGrade(db,'reference',fetch,d.model),source=await probeQwenGrade(db,'source',fetch,d.model)
    if(!reference.passed||!source.passed)return reply({error:'千问模拟对照未通过',reference,source},422)
    return reply({ok:true,model:d.model,reference,source,durationMs:Date.now()-started})
   }
