@@ -1,7 +1,9 @@
 // 目标路径：app/aistudy/chat/route.js
-// 小信对话接口：走智谱 GLM 文本模型，流式输出（边想边说），不需要登录，按 IP 限速。
+// Opt-in Ark tutoring with a shared daily budget. Keep GLM streaming on first-token failure.
 // 环境变量：ZHIPU_API_KEY（已配置），可选 ZHIPU_TEXT_MODEL（默认 glm-4.7-flash）
 // 返回：成功时是纯文本流（text/plain），出错时是 JSON { error }
+import { serviceDb } from '@/lib/serverAuth'
+import { SEED_MINI, MODELS as hubModels, modelConfigured } from '@/lib/ai-hub.mjs'
 import { NextResponse } from 'next/server'
 import { systemPrompt } from '@/app/aistudy/kb'
 
@@ -27,22 +29,23 @@ function limited(ip) {
 }
 
 // 打开一个模型的流，读到第一段正文才算成功；失败抛错，让外层换下一个模型
-async function openStream(model, messages) {
+async function openStream(model, messages, ark=false) {
+  const key=ark?process.env.ARK_API_KEY.trim():KEY
+  const endpoint=ark?hubModels[SEED_MINI].endpoint:'https://open.bigmodel.cn/api/paas/v4/chat/completions'
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), FIRST_TOKEN_MS)
   try {
     const body = { model, temperature: 0.6, max_tokens: 900, stream: true, messages }
-    if (/^glm-4\.[5-9]/.test(model)) body.thinking = { type: 'disabled' }
-    const res = await fetch('https://open.bigmodel.cn/api/paas/v4/chat/completions', {
+    if (ark || /^glm-4\.[5-9]/.test(model)) body.thinking = { type: 'disabled' }
+    const res = await fetch(endpoint, {
+      redirect: 'error',
       method: 'POST',
-      headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: ctrl.signal,
     })
     if (!res.ok || !res.body) {
-      let msg = 'HTTP ' + res.status
-      try { const j = await res.json(); msg = j?.error?.message || msg } catch (e) {}
-      throw new Error(model + '：' + msg)
+      throw new Error(model + ' HTTP ' + res.status)
     }
     const reader = res.body.getReader()
     const dec = new TextDecoder()
@@ -72,12 +75,13 @@ async function openStream(model, messages) {
     return { first, pull, isEnded: () => ended, cancel: () => reader.cancel().catch(() => {}) }
   } catch (e) {
     clearTimeout(timer)
+    ctrl.abort()
     throw e
   }
 }
 
 export async function POST(req) {
-  if (!KEY) return NextResponse.json({ error: '未配置 ZHIPU_API_KEY' }, { status: 500 })
+  if (!KEY && !modelConfigured(SEED_MINI)) return NextResponse.json({ error: '未配置答疑模型' }, { status: 500 })
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
   if (limited(ip)) return NextResponse.json({ error: '问得太快了，歇一分钟再问我吧' }, { status: 429 })
 
@@ -93,12 +97,18 @@ export async function POST(req) {
   const messages = [{ role: 'system', content: systemPrompt(mode) }, ...msgs]
 
   let s = null, last = null
-  for (const m of MODELS) {
+  if (modelConfigured(SEED_MINI)) {
+    try {
+      const {data:allowed,error} = await serviceDb().rpc('cradle_reserve_seed_chat').abortSignal(AbortSignal.timeout(1800))
+      if (!error && allowed === true) s = await openStream(SEED_MINI, messages, true)
+    } catch (e) { last = e }
+  }
+  if (!s && KEY) for (const m of MODELS) {
     try { s = await openStream(m, messages); break } catch (e) { last = e }
   }
   if (!s) {
-    console.error('[aistudy/chat]', last)
-    return NextResponse.json({ error: '小信刚才走神了，再问一次试试', detail: String((last && last.message) || last).slice(0, 200) }, { status: 502 })
+    console.error('[aistudy/chat]', last?.name)
+    return NextResponse.json({ error: '小信刚才走神了，再问一次试试' }, { status: 502 })
   }
 
   const enc = new TextEncoder()

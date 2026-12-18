@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto'
 import {serviceDb} from '@/lib/serverAuth'
 import {recoverWork} from '../../lulu-smart/recover-work.mjs'
+import {SEED_MINI,modelConfigured} from '../../../../lib/ai-hub.mjs'
+import {probeSeedGrade} from '../seed-probe.mjs'
 import {aiFailureCode} from '../../lulu-smart/ai-grade.mjs'
 export const runtime='nodejs'
 export const maxDuration=60
@@ -8,11 +10,18 @@ export async function POST(req){
  const db=serviceDb()
  let token,claimed=false,status='idle'
  try{
-  const {ticket}=await req.json()
+  const {ticket,probe}=await req.json()
+  // Bind one-time test tickets to the exact fixture. Production job tickets cannot run probes.
+  if(probe!==undefined&&!['reference','source'].includes(probe))return Response.json({error:'invalid probe'},{status:400})
+  const prefix=probe?'seed-check:'+probe+':':''
   if(typeof ticket!=='string'||!/^[a-f0-9-]{36}$/.test(ticket))return Response.json({error:'invalid ticket'},{status:403})
   const now=new Date().toISOString()
-  const {data:p,error}=await db.from('cradle_ai_hub_tickets').update({used_at:now}).eq('ticket_hash',createHash('sha256').update(ticket).digest('hex')).is('used_at',null).gt('expires_at',now).select('ticket_hash').maybeSingle()
+  const {data:p,error}=await db.from('cradle_ai_hub_tickets').update({used_at:now}).eq('ticket_hash',createHash('sha256').update(prefix+ticket).digest('hex')).is('used_at',null).gt('expires_at',now).select('ticket_hash').maybeSingle()
   if(error||!p)return Response.json({error:'invalid ticket'},{status:403})
+  if(probe){
+   if(!modelConfigured(SEED_MINI))return Response.json({status:'not_configured'},503)
+   return Response.json(await probeSeedGrade(db,probe))
+  }
   token=crypto.randomUUID()
   const lock=await db.from('cradle_ai_hub_settings').update({worker_token:token,worker_until:new Date(Date.now()+90000).toISOString()}).eq('id',1).eq('auto_enabled',true).lte('worker_until',now).select('id').maybeSingle()
   if(lock.error||!lock.data)return Response.json({status:'paused_or_busy'})
