@@ -30,3 +30,12 @@
 .ofbank .lr-batch input[type=search]{width:155px}
 .ofbank .lr-batch input[aria-invalid=true]{border-color:#c0392b;background:#fff5ef}
 @media(max-width:540px){.ofbank .of-overview{padding:8px}.lr-batch{padding:8px}.ofbank .lr-batch button{padding:7px 8px;margin:2px;font-size:13px}.lr-batch-line,.lr-batch-field{gap:4px;padding:7px 3px}.ofbank .lr-batch input[type=text]{width:78px;font-size:14px}.lr-batch-line b{font-size:12px;min-width:38px}.ofbank .of-overview:has(.lr-batch){margin-inline:-12px}.ofbank .lr-batch-root{padding:0}.lr-batch-bar>strong{font-size:14px}}
+.ofbank .of-regrade{margin:10px 0;padding:10px;background:#fff;border:1px solid #d5e2f0;border-radius:10px}
+.ofbank .of-regrade-row,.ofbank .of-regrade-row label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:#214262;min-width:0}
+.ofbank .of-regrade-row label{max-width:100%}
+.ofbank .of-regrade-row button{margin:0}
+.ofbank .of-regrade-row select{color:#123856;background:#f4f8ff;border:1px solid #aec7e8;padding:8px;border-radius:7px;font:inherit;max-width:100%;min-width:0;box-sizing:border-box}
+.ofbank .of-regrade-row option{color:#143557;background:white}
+.ofbank .of-regrade-row option:disabled{color:#667588}
+.ofbank .of-regrade small{display:block;margin-top:8px}
+@media(max-width:680px){.ofbank .of-regrade-row label,.ofbank .of-regrade-row select{width:100%}.ofbank .of-regrade-row select{font-size:14px}}

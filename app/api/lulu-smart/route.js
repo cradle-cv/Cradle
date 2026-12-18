@@ -1,3 +1,4 @@
+import {modelChoices,scoreSelected} from './selected-grade.mjs'
 import {applyGrade,prepareBatch,rubric} from '../../lulu/manual-grades.mjs'
 import {getHubDefault,isPaidModel,isQwenPilot,publicModels,SEED_MINI} from '../../../lib/ai-hub.mjs'
 import {recoverWork} from './recover-work.mjs'
@@ -153,7 +154,7 @@ function checkBeforePublish(answer){
  if(issues.length)throw Error('有 '+issues.length+' 项待核验（第 '+issues.slice(0,5).map(i=>i.index+1).join('、')+' 项）。请在题库调整核验方式或选择教师复核。')
 }
 async function bankOwner(){await teacher('list');const {data:s}=await service().from('aistudy_admin_sessions').select('username').eq('token',token).gt('expires_at',new Date().toISOString()).single();if(!s)throw Error('请重新登录');return s.username}
-if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
+if(action==='bankResults'){const rows=await teacher('results',{id:data.id});const owner=await bankOwner();const {data:t,error}=await service().from('xx_studio_items').select('criteria:answer->criteria,model:answer->>gradingModel,profile:answer->>gradingProfile').eq('id',data.id).eq('owner_name',owner).single();if(error)throw Error('无法读取作业评分分类');return reply({rows,model:t.profile?t.model||'glm-4.7-flash':null,choices:t.profile?await modelChoices(service()):[],categories:(Array.isArray(t.criteria)?t.criteria:[]).map(v=>v.category)})}
 if(action==='bankList'){const owner=await bankOwner(),db=service();const [b,t]=await Promise.all([db.from('lulu_office_bank').select('id,title,bank_revision,created_at,builtin,review:answer->unverified,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel,aiCalibration:answer->aiCalibration').eq('owner_name',owner).is('bank_deleted_at',null).order('created_at',{ascending:false}),db.from('xx_studio_items').select('id,title,created_at,office_bank_id,bank_deleted_at').eq('owner_name',owner).eq('kind','作业').order('created_at',{ascending:false})]);if(b.error||t.error)throw Error('读取题库或作业失败');const defaultGradingModel=await getHubDefault(db);const gradingModels=publicModels().map(({id,name,configured,paid})=>({id,name,configured,paid}));return reply({banks:b.data.map(x=>({...x,defaultGradingModel,seedConfigured:modelConfigured(SEED_MINI)})),tasks:t.data,gradingModels})}
 if(['bankPublish','bankEdit','bankRemove','bankText','bankAiTrial','bankAiSample','bankAiConfirm'].includes(action)){const owner=await bankOwner(),db=service();const {data:b,error}=await db.from('lulu_office_bank').select('*').eq('owner_name',owner).eq('id',data.id).is('bank_deleted_at',null).single();if(error||!b)throw Error('题目不存在或无权访问');
 if(action==='bankAiTrial'||action==='bankAiSample'||action==='bankAiConfirm'){
@@ -224,6 +225,16 @@ checkBeforePublish(answer)
 if(data.id)return reply(await changeItem(data.id,data.revision,{title,body,answer:{criteria,sourceDoc:docs[0],masterDoc:docs[1]}}));const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{criteria,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('保存失败');return reply(item.id)}const fields=keys.filter(k=>data.fields?.includes(k)&&ref[k].length);if(!fields.length)throw Error('完成版中没有可核验的所选评分项');
  const {data:item,error}=await db.from('xx_studio_items').insert({owner_name:session.username,kind:'作业',title,body,answer:{fields,ref,sourceDoc:docs[0],masterDoc:docs[1]}}).select('id').single();if(error)throw Error('未能保存作业');return reply(item.id)
 }
+if(action==='bankGradeSelected'){
+ const owner=await bankOwner()
+ try{return reply(await scoreSelected(service(),owner,data))}
+ catch(e){
+   const code=aiFailureCode(e)
+   const message=e.providerCode==='AllocationQuota.FreeTierOnly'?'千问免费额度已用完，请换模型。':code==='budget'?'所选模型本月调用次数已达上限，请更换模型。':
+     code==='rate_limit'?'所选模型触发限流，请稍后重试或更换模型。':code==='timeout'?'模型响应超时，请稍后重试。':e.message
+   return reply({error:message,code,retryAt:e.retryAt||null},code==='other'?400:503)
+ }
+}
 if(action==='bankAiEnqueue'){
  const owner=await bankOwner(),db=service();
  const {data:t,error}=await db.from('xx_studio_items').select('id,answer').eq('id',data.id).eq('owner_name',owner).eq('kind','作业').is('bank_deleted_at',null).maybeSingle();
@@ -231,8 +242,12 @@ if(action==='bankAiEnqueue'){
  const {data:s,error:se}=await db.from('cradle_ai_hub_settings').select('auto_enabled,paid_auto_enabled').eq('id',1).single();
  if(se||!s?.auto_enabled)throw Error('服务器自动补评尚未启用，请在AI Hub开启');
  if(isPaidModel(gradingModel(t.answer))&&!s.paid_auto_enabled)throw Error('请在AI Hub确认允许付费模型自动补评');
+ const choice=(await modelChoices(db)).find(m=>m.id===gradingModel(t.answer))
+ if(!choice||choice.left===0||choice.pilot)throw Error('当前模型不可用于后台补评或达到调用上限，请刷新成绩页并在补评按钮旁选择其他模型。')
  const {data:pending,error:pe}=await db.rpc('cradle_ai_hub_next',{p_task:t.id,p_auto:false});if(pe)throw Error('读取待评队列失败');
  if(!pending?.length)return reply({queued:false});
+ const auto=await db.rpc('cradle_ai_hub_next',{p_task:t.id,p_auto:true})
+ if(auto.error||!auto.data?.length)throw Error('当前没有可进入后台的答卷，请使用批量AI补评，或更换可用模型。')
  const q=await db.from('cradle_ai_hub_settings').update({priority_task:t.id}).eq('id',1);if(q.error)throw Error('设置优先补评失败');
  return reply({queued:true,model:gradingModel(t.answer)});
 }

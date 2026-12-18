@@ -19,7 +19,7 @@ export function passed(rows,total){
  const ref=rows?.find(r=>r.stage==='reference'),src=rows?.find(r=>r.stage==='source')
  return total>0&&[ref,src].every(r=>r&&r.auto_total===total&&r.pending===100-total)&&ref.score>=total*.9&&src.score<=total*.75&&ref.score-src.score>=total*.15
 }
-function evidence(doc,answer,person=''){
+export function evidence(doc,answer,person=''){
  const ev=documentEvidence(doc,{resume:answer.criteria.some(c=>/简历|求职|教育背景/.test(c.label))})
  // A successful parse and the protection flag are direct evidence for document usability.
  const settings=part(Buffer.from(doc.file,'base64'),'word/settings.xml')
