@@ -30,6 +30,21 @@ function evidence(doc,answer,person=''){
  ev.tables=ev.tables.map(t=>t.map(row=>row.map(scrub)))
  return ev
 }
+// Repeat the machine-readable bounds in the system prompt. All returned
+// scores, evidence IDs and indexes still go through the strict Lulu parser.
+export function boundedOutput(request,doc,criteria){
+ const caps=criteria.flatMap((c,i)=>c.mode==='manual'?[]:[[i,c.pts]])
+ const allowed=doc.paragraphs.map(p=>p.id)
+ return async(url,opts)=>{
+  const body=JSON.parse(opts.body)
+  const format='输出前逐项核对。仅输出 JSON 数组，恰好 '+caps.length+' 项。每项必须有 index、score、reason、paragraphs、uncertain 五个字段。按此 [index,最高分] 列表各输出一次，不得漏项或越界：'+JSON.stringify(caps)+'。score 为 0 至该项最高分之间的数值。reason 必须是非空中文短句。paragraphs 只允许答卷中的下列整数，禁止引用参考文档的段落号或编造编号：'+JSON.stringify(allowed)+'。纯页面或文档结构可用空数组。缺乏依据时 uncertain 用布尔值 true。不得为了通过格式检查改变评分规则。'
+  body.messages[0].content+='\n'+format
+  return request(url,{...opts,body:JSON.stringify(body)})
+ }
+}
+function checkedGrade(a,doc,ref,timeoutMs){
+ return gradeEvidence(a,doc,ref,{timeoutMs,request:boundedOutput(fetch,doc,a.criteria)})
+}
 export async function recoverSeed(db,x){
  if(!recoveryScope(x)||!modelConfigured(SEED_MINI))return {status:'unavailable'}
  const {data:b,error}=await db.from('lulu_office_bank').select('answer').eq('id',x.bank).eq('bank_revision',x.revision).is('bank_deleted_at',null).maybeSingle()
@@ -44,7 +59,7 @@ export async function recoverSeed(db,x){
   const cleared=await db.from('cradle_ai_hub_validations').delete().match({bank_id:x.bank,bank_revision:x.revision,model:SEED_MINI,stage})
   if(cleared.error)return {status:'validation_unavailable'}
   const doc=stage==='reference'?reference:evidence(answer.sourceDoc,answer)
-  const r=await gradeWithGate(db,answer,doc,{purpose:'upgrade_validation',grade:(a,d)=>gradeEvidence(a,d,reference,{timeoutMs:44000})})
+  const r=await gradeWithGate(db,answer,doc,{purpose:'upgrade_validation',grade:(a,d)=>checkedGrade(a,d,reference,44000)})
   const v={...base,stage,score:r.score,pending:r.pending,auto_total:total,checked_at:new Date().toISOString()}
   const saved=await db.from('cradle_ai_hub_validations').upsert(v)
   if(saved.error)return {status:'validation_save_failed'}
@@ -66,40 +81,55 @@ export async function recoverSeed(db,x){
  if(claim.error||!claim.data?.ok)return {status:claim.data?.code||'busy',until:claim.data?.until}
  let cooldown=0,code='ok',provider=null
  try{
-  if(jobs.length>1){
+  // Reuse only identical redacted inputs within this authorized batch.
+  const groups=new Map(),rows=[]
+  for(const w of jobs){
+   const index=x.items.findIndex(pair=>pair.startsWith(w.id))
+   try{
+    const doc=evidence({file:w.document},answer,w.student_name||'')
+    if(!doc.paragraphs.length&&!doc.images.length){rows.push({index,status:'no_evidence'});continue}
+    const key=createHash('sha256').update(w.document).update(JSON.stringify(doc)).digest('hex')
+    if(!groups.has(key))groups.set(key,{doc,entries:[]})
+    groups.get(key).entries.push({index,w})
+   }catch{rows.push({index,status:'parse_error'})}
+  }
+  if(groups.size>1){
    const gate=()=>db.from('lulu_ai_gate')
    const match={id:MODELS[SEED_MINI].gate,lease_token:token}
    const cur=await gate().select('month_calls').match(match).single()
    if(!cur.data||cur.error)return {status:'lease_error'}
-   const inc=await gate().update({month_calls:cur.data.month_calls+jobs.length-1}).match(match).select('id').single()
+   const inc=await gate().update({month_calls:cur.data.month_calls+groups.size-1}).match(match).select('id').single()
    if(inc.error||!inc.data)return {status:'counter_error'}
   }
-  const rows=await Promise.all(jobs.map(async w=>{
+  await Promise.all([...groups.values()].map(async({doc,entries})=>{
    const start=Date.now()
    let status='other',usage,providerCode=null
-   const index=x.items.findIndex(pair=>pair.startsWith(w.id))
    try{
-    const doc=evidence({file:w.document},answer,w.student_name||'')
-    if(!doc.paragraphs.length&&!doc.images.length){status='no_evidence';return {index,status}}
-    const fresh=await gradeEvidence(answer,doc,reference,{timeoutMs:43000})
+    const fresh=await checkedGrade(answer,doc,reference,43000)
     usage=fresh.usage
-    const next=mergeAiRetry(w.result,fresh)
-    if(next.pending>=w.result.pending){status='needs_review';return {index,status}}
-    delete next.aiError;delete next.aiRetryAt;delete next.aiRetryAttempts;delete next.providerCode
-    next.reviewVersion=randomUUID()
-    const save=await db.rpc('lulu_save_grade_result',{p_work:w.id,p_task:w.task,p_previous:w.result,p_next:next,p_signature:x.sig})
-    status=save.error?'write_error':!save.data?'changed':next.pending?'partial':'ok'
-    return {index,status,pending:next.pending}
+    const done=await Promise.all(entries.map(async({w,index})=>{
+     try{
+      const next=mergeAiRetry(w.result,fresh)
+      if(next.pending>=w.result.pending)return {index,status:'needs_review'}
+      delete next.aiError;delete next.aiRetryAt;delete next.aiRetryAttempts;delete next.providerCode
+      next.reviewVersion=randomUUID()
+      const save=await db.rpc('lulu_save_grade_result',{p_work:w.id,p_task:w.task,p_previous:w.result,p_next:next,p_signature:x.sig})
+      const status=save.error?'write_error':!save.data?'changed':next.pending?'partial':'ok'
+      return {index,status,pending:next.pending}
+     }catch{return {index,status:'write_error'}}
+    }))
+    rows.push(...done)
+    status=done.find(v=>v.status!=='ok')?.status||'ok'
    }catch(e){
     status=aiFailureCode(e);providerCode=e.providerCode||null
     const delay=status==='auth'?3600:status==='rate_limit'?Math.max(180,e.retryAfter||0):['timeout','provider'].includes(status)?120:0
     if(delay>=cooldown){cooldown=delay;code=status;provider=providerCode}
-    return {index,status}
+    for(const {index} of entries)rows.push({index,status})
    }finally{
     await db.from('cradle_ai_hub_events').insert({model:SEED_MINI,module:'lulu',purpose:'seed_recovery',status,provider_code:providerCode,input_tokens:usage?.input??null,output_tokens:usage?.output??null,duration_ms:Date.now()-start})
    }
   }))
-  return {status:'processed',rows}
+  return {status:'processed',calls:groups.size,rows}
  }finally{
   await db.rpc('lulu_ai_release_model',{...args,p_code:code,p_provider_code:provider,p_cooldown:Math.min(3600,cooldown)})
  }
