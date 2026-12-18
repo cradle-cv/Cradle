@@ -19,7 +19,7 @@ export async function POST(req){
   const {data:p,error}=await db.from('cradle_ai_hub_tickets').update({used_at:now}).eq('ticket_hash',createHash('sha256').update(prefix+ticket).digest('hex')).is('used_at',null).gt('expires_at',now).select('ticket_hash').maybeSingle()
   if(error||!p)return Response.json({error:'invalid ticket'},{status:403})
   if(probe){
-   if(!modelConfigured(SEED_MINI))return Response.json({status:'not_configured'},503)
+   if(!modelConfigured(SEED_MINI))return Response.json({status:'not_configured'},{status:503})
    return Response.json(await probeSeedGrade(db,probe))
   }
   token=crypto.randomUUID()
