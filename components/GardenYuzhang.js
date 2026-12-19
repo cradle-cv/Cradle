@@ -87,7 +87,7 @@ export default function GardenYuzhang({ cities, modeSwitch }) {
       @media(max-width:480px){.rsx .yuzhang .lake-head{column-gap:5px}.rsx .yuzhang .lake-expand{right:10px;gap:8px}}
       @media(max-height:550px){.rsx.city .yuzhang .lake-shots{display:flex;overflow-x:auto}.rsx .yuzhang .lake-shots button{flex:none;padding-inline:9px}}
     `}</style>
-    <video ref={video} src="/garden/yuzhang/river.mp4" poster="/garden/yuzhang/dawn.webp"
+    <video ref={video} src="/garden/yuzhang/river.mp4?v=e15f9593" poster="/garden/yuzhang/dawn.webp"
       aria-label="南昌 · 豫章十景" playsInline loop preload="auto" muted={silent}
       onLoadedMetadata={()=>{if(pending.current!==null){video.current.currentTime=pending.current;pending.current=null}}}
       onTimeUpdate={sync} onSeeked={sync} onWaiting={()=>setLoading(true)}
