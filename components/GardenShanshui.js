@@ -165,13 +165,14 @@ function inscription(sc, sigText) {
   return { title, lines, sig, sealDelay: d + 0.2 }
 }
 
-export default function GardenShanshui({ initialMode = 'ink', initialCity = 'hangzhou' }) {
+export default function GardenShanshui({ initialMode = 'ink', initialCity = 'linan', initialBook = 'taohuayuan', initialTour = false }) {
   const canvasRef = useRef(null)
   const engRef = useRef(null)
   const askRef = useRef(null)
   const phaseRef = useRef(null)
 
   const [mode, setMode] = useState(initialMode)
+  const [reading, setReading] = useState({ book: initialBook, tour: initialTour })
   const [mountInk, setMountInk] = useState(initialMode !== 'textbook')
   const city = mode === 'city'
   const textbook = mode === 'textbook'
@@ -299,7 +300,7 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'han
       <canvas ref={canvasRef} aria-label="一幅实时生成、缓缓展开的水墨山水长卷" />
 
       {city&&<GardenCity initialCity={initialCity} musicOn={musicOn} toggleMusic={toggleMusic} modeSwitch={modeSwitch}/>}
-      {textbook && <GardenTextbook modeSwitch={modeSwitch} />}
+      {textbook && <GardenTextbook modeSwitch={modeSwitch} reading={reading} setReading={setReading} />}
       {!textbook && <Link href="/residency" className="rsx-back">← 驻地</Link>}
 
       <header className="rsx-brand">

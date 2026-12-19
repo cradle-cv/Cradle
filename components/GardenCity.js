@@ -3,10 +3,11 @@ import GardenYuzhang from './GardenYuzhang'
 import { useEffect, useRef, useState } from 'react'
 
 // View: caption, English, plate, top/bottom pixels, focal point, zoom range, water bounds.
-const hangzhou = {
- name:'杭州 · 西湖',plates:['a','b','c','d','e'].map(k=>'/garden/west-lake-'+k+'.webp'),
+// City labels use historical names. Old city=hangzhou links still select Lin’an.
+const linan = {
+ name:'臨安',plates:['a','b','c','d','e'].map(k=>'/garden/west-lake-'+k+'.webp'),
  shots:[
- ['杭州西湖','West Lake · Hangzhou',2,0,462,.5,.5,1,1.075, .58,.74,.26,.47],
+ ['臨安','West Lake · Lin’an',2,0,462,.5,.5,1,1.075, .58,.74,.26,.47],
  ['苏堤春晓','Spring Dawn on Su Causeway',2,463,1029,.5,.45,1,1.21,.78,.99,.45,.59],
  ['曲院风荷','Lotus in the Breeze',2,1030,1536,.57,.56,1.17,1.01,.59,.94,0,.43],
  ['平湖秋月','Autumn Moon on the Lake',3,0,511,.82,.33,1.01,1.12,.72,1,.44,1],
@@ -51,7 +52,7 @@ function renderView(g,plate,i,shot,u,t,alpha){
 export default function GardenCity({initialCity, musicOn, toggleMusic, modeSwitch}) {
  const [city,setCity]=useState(initialCity)
  useEffect(()=>{
-   setCity(new URL(window.location.href).searchParams.get('city')==='yuzhang'?'yuzhang':'hangzhou')
+   setCity(new URL(window.location.href).searchParams.get('city')==='yuzhang'?'yuzhang':'linan')
  },[])
  function choose(next){
    if(next===city)return
@@ -64,7 +65,7 @@ export default function GardenCity({initialCity, musicOn, toggleMusic, modeSwitc
  }
  const cities=<strong>
    <span className="garden-mode" role="group" aria-label="选择城市" style={{justifyContent:'center'}}>
-     <button type="button" aria-pressed={city==='hangzhou'} onClick={()=>choose('hangzhou')}>杭州 · 西湖</button>
+     <button type="button" aria-pressed={city==='linan'} onClick={()=>choose('linan')}>臨安</button>
      <button type="button" aria-pressed={city==='yuzhang'} onClick={()=>choose('yuzhang')}>豫章</button>
    </span>
  </strong>
@@ -73,7 +74,7 @@ export default function GardenCity({initialCity, musicOn, toggleMusic, modeSwitc
    : <WestLake cities={cities} modeSwitch={modeSwitch} musicOn={musicOn} toggleMusic={toggleMusic}/>
 }
 
-function WestLake({film=hangzhou,musicOn,toggleMusic,modeSwitch,cities}){
+function WestLake({film=linan,musicOn,toggleMusic,modeSwitch,cities}){
  const canvas=useRef(null),clock=useRef(0),playing=useRef(false),progress=useRef(null),caption=useRef(null)
  const [index,setIndex]=useState(0),[paused,setPaused]=useState(true),[status,setStatus]=useState('正在入画…'),[attempt,retry]=useState(0)
  const [wide,setWide]=useState(false)
@@ -138,7 +139,7 @@ function WestLake({film=hangzhou,musicOn,toggleMusic,modeSwitch,cities}){
    try{await room.current.requestFullscreen?.()}catch{/* Use the in-page cinema view. */}
  }
  return <div className={'lake'+(wide?' cinema':'')} ref={room}>
-   <canvas ref={canvas} aria-label="杭州西湖全景与西湖十景"/>
+   <canvas ref={canvas} aria-label="臨安西湖全景与西湖十景"/>
    <div className="lake-shade"/>
    <div className={'lake-caption'+(index===0?' opening':'')} ref={caption}>
      {!status&&<><div>{film.shots[index][0]}</div><small>{film.shots[index][1]}</small></>}
