@@ -108,10 +108,16 @@ const extensions={
   "halfDim":["C7b5","D7b5","E7b5","F7b5","G7b5","A7b5","B7b5","Bb7b5"],
   "custom":["Cmaj7","Dm7","Em7","Fmaj7","G7","Am7","Bm7","Cm7"]
 }
+function defaultBank(id){
+  const base=CHORD_GROUPS.find(g=>g.id===id)
+  return [base.chords,extensions[id]]
+}
+function bankPages(id,custom){
+  return custom[id]||defaultBank(id)
+}
 function resolveBank(index,shift,custom){
   const base=CHORD_GROUPS[index]
-  if(base.id==='custom')return {...base,label:shift?'自定义 · X':'自定义',chords:custom[Number(shift)]}
-  return shift?{...base,label:base.label+' ＋',chords:extensions[base.id]}:base
+  return {...base,label:shift?base.label+' · X':base.label,chords:bankPages(base.id,custom)[Number(shift)]}
 }
 const TAU = Math.PI * 2
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -283,19 +289,45 @@ function readBanks(){
   return bankKeys
 }
 const customStorage='cradle.campfire.custom.v1'
-const defaults=[CHORD_GROUPS.at(-1).chords,extensions.custom]
+const editableBankStorage='cradle.campfire.editableBanks.v2'
 const roots='C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B'.split(' ')
 const options=roots.map(root=>[root,[...new Set([
   ...chordTypes.map(s=>root+s).filter(name=>voicing(name)),
   ...Object.keys(CHORD_LIB).filter(n=>n.match(/^[A-G][#b]?/)[0]===root)
 ])]])
 const supported=new Set(options.flatMap(([,list])=>list))
+function validBank(pages){
+  return Array.isArray(pages)&&pages.length===2&&pages.every(page=>Array.isArray(page)&&page.length===8&&new Set(page).size===8&&page.every(c=>supported.has(c)))
+}
 function readCustom(){
+  const result={}
   try{
-    const saved=JSON.parse(localStorage.getItem(customStorage))
-    if(Array.isArray(saved)&&saved.length===2&&saved.every(page=>Array.isArray(page)&&page.length===8&&new Set(page).size===8&&page.every(c=>supported.has(c))))return saved
+    const saved=JSON.parse(localStorage.getItem(editableBankStorage))
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
+      for(const {id} of CHORD_GROUPS)if(validBank(saved[id]))result[id]=saved[id]
+    }
   }catch{}
-  return defaults
+  // Preserve the old custom group when first upgrading to per-group editing.
+  if(!result.custom){
+    try{
+      const old=JSON.parse(localStorage.getItem(customStorage))
+      if(validBank(old))result.custom=old
+    }catch{}
+  }
+  return result
+}
+function assignBankChord(pages,page,i,name){
+  const next=pages.map(row=>row.slice())
+  const row=next[page],j=row.indexOf(name)
+  if(j>=0)row[j]=row[i]
+  row[i]=name
+  return next
+}
+function persistBank(custom,id,pages){
+  if(!CHORD_GROUPS.some(g=>g.id===id)||!validBank(pages))throw new Error('无效和弦组')
+  const next={...custom,[id]:pages}
+  localStorage.setItem(editableBankStorage,JSON.stringify(next))
+  return next
 }
 function ChordPicker({page,index,row,choose,back}){
  const current=row[index]
@@ -317,33 +349,30 @@ function ChordPicker({page,index,row,choose,back}){
    })}</div>
  </>
 }
-function CustomEditor({value,save,close,initial}){
+function CustomEditor({bankId,value,save,close,initial}){
  const [slot,open]=useState(initial)
  const ref=useRef(null)
  const [draft,set]=useState(value)
  const [error,warn]=useState('')
+ const title=CHORD_GROUPS.find(g=>g.id===bankId).label
  useEffect(()=>{
    const el=ref.current
    el.showModal()
    return ()=>el.close()
  },[])
  function assign(page,i,name){
-   const next=draft.map(row=>row.slice())
-   const row=next[page],j=row.indexOf(name)
-   if(j>=0)row[j]=row[i]
-   row[i]=name
+   const next=assignBankChord(draft,page,i,name)
    if(initial)submit(next);else {set(next);open(null)}
  }
  function submit(data){
-   try{localStorage.setItem(customStorage,JSON.stringify(data))}
-   catch{warn('保存失败，请检查浏览器存储权限。');return}
-   save(data)
+   try{save(data)}
+   catch{warn('保存失败，请检查浏览器存储权限。')}
  }
  const names=['主组','X 扩展']
- return <dialog ref={ref} className="cf-bind cf-custom" aria-label="编辑自定义和弦" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+ return <dialog ref={ref} className="cf-bind cf-custom" aria-label={'编辑 '+title+' 和弦'} onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
    {slot?<ChordPicker page={slot.page} index={slot.index} row={draft[slot.page]} choose={name=>assign(slot.page,slot.index,name)} back={()=>initial?close():open(null)}/>:<>
-   <header>自定义和弦<button aria-label="取消编辑" onClick={close}>×</button></header>
-   <p>同一列选到已有和弦时，两个方向自动互换。</p>
+   <header>{title} · 编辑和弦<button aria-label="取消编辑" onClick={close}>×</button></header>
+   <p>同一组内选到已有和弦时，两个方向自动互换。</p>
    <div style={{display:'grid',gridTemplateColumns:'64px 1fr 1fr',gap:6,alignItems:'center',textAlign:'center',fontSize:14,color:'#ffcf97'}}>
      <span>方向</span><b>主组</b><b>X 扩展</b>
      {labels.map((key,i)=><div key={key} style={{display:'contents'}}>
@@ -352,7 +381,7 @@ function CustomEditor({value,save,close,initial}){
      </div>)}
    </div>
    <p role="status">保存在当前浏览器。按 X 切换两组，9 止音。</p>
-   <footer><button onClick={()=>set(defaults)}>恢复默认</button><button onClick={()=>submit(draft)}>保存并演奏</button></footer>
+   <footer><button onClick={()=>{set(defaultBank(bankId));warn('')}}>恢复本组默认</button><button onClick={()=>submit(draft)}>保存并演奏</button></footer>
  </>}
  {error&&<p role="alert">{error}</p>}
  </dialog>
@@ -456,7 +485,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
   const geo = useRef({ w: 0, h: 0, ys: [] })
 
   const [bindings,saveBindings]=useState(bankKeys)
-  const [custom,setCustom]=useState(defaults)
+  const [custom,setCustom]=useState({})
   useEffect(()=>setCustom(readCustom()),[])
   const bank=useCallback((index,extended)=>resolveBank(index,extended,custom),[custom])
   const [editing,editKeys]=useState(false)
@@ -656,7 +685,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
           const state=keys.current
           clearTimeout(state.release)
           state.shifts.clear();state.held.clear()
-          state.locked=extensions.live.includes(name)
+          state.locked=!bank(0,false).chords.includes(name)&&bank(0,true).chords.includes(name)
           lock(state.locked)
           selectBank(0,state.locked)
         }
@@ -702,7 +731,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
       },
       play({chord,action},keepBank){
         if(action==='.')return
-        const extended=extensions.live.includes(chord)
+        const extended=!bank(0,false).chords.includes(chord)&&bank(0,true).chords.includes(chord)
         if(!keepBank&&keys.current.shift!==extended)selectBank(0,extended)
         setChord(chord)
         if(action==='9')silence()
@@ -718,7 +747,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         selectBank(0,false)
       }
     }
-  },[ensureAudio,selectBank,setChord,single,strum,silence,light])
+  },[ensureAudio,selectBank,setChord,single,strum,silence,light,bank])
 
   const navigateBank=useCallback(action=>{
     const active=songRef.current
@@ -882,8 +911,8 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
       if(alt<0&&!bindings[k]&&!/^(Key[WASDX]|BracketLeft|BracketRight|(?:Numpad|Digit)[0-79])$/.test(k))return
       e.preventDefault()
       if(e.repeat)return
-      if(k==='KeyX'&&CHORD_GROUPS[state.index].id==='custom')return toggleExtension()
-      if(k==='KeyX'||k==='Numpad9'||k==='Digit9')return silence()
+      if(k==='KeyX')return toggleExtension()
+      if(k==='Numpad9'||k==='Digit9')return silence()
       if(alt>=0)return single(alt,k!=='KeyN')
       if(/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bindings[k]){
@@ -950,14 +979,15 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
 
   return (
     <div className="cf-stage">
-      {(editing==='custom'||editing?.slot)&&<CustomEditor initial={editing?.slot||null} value={custom} close={()=>editKeys(false)} save={next=>{
+      {editing?.bankId&&<CustomEditor key={editing.bankId} bankId={editing.bankId} initial={editing.slot||null} value={bankPages(editing.bankId,custom)} close={()=>editKeys(false)} save={next=>{
         const state=keys.current
-        const slot=editing?.slot?.index??Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
-        if(editing?.slot){
+        const slot=editing.slot?.index??Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
+        const saved=persistBank(custom,editing.bankId,next)
+        if(editing.slot){
           state.shift=state.locked=!!editing.slot.page
           lock(state.locked);setShift(state.shift)
         }
-        setCustom(next)
+        setCustom(saved)
         setChord(next[Number(state.shift)][slot])
         editKeys(false)
       }}/>}
@@ -986,12 +1016,16 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
             return (
               <g key={name + i} role="radio" aria-checked={on} aria-label={name}>
                 <path d={seg(i, 44, 92)} fill={on ? 'rgba(255,160,80,0.26)' : 'rgba(255,190,130,0.04)'} stroke={on ? 'rgba(255,200,140,0.75)' : 'rgba(255,170,100,0.14)'} strokeWidth={on ? 1.4 : 1} style={{ transition: 'all .18s' }} />
-                <text {...(group.id==='custom'?{
+                <text {...(!song?{
                   className:'cf-wheel-name',
+                  tabIndex:disabled?-1:0,
+                  role:'button',
+                  'aria-label':'更换 '+labels[i]+' '+name,
                   onPointerDown:e=>e.stopPropagation(),
-                  onClick:e=>{if(!disabled){showHelp(false);editKeys({slot:{page:Number(shift),index:i}})}}
+                  onClick:e=>{if(!disabled){showHelp(false);editKeys({bankId:group.id,slot:{page:Number(shift),index:i}})}},
+                  onKeyDown:e=>{if(!disabled&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();showHelp(false);editKeys({bankId:group.id,slot:{page:Number(shift),index:i}})}}
                 }:{})} x={100 + 68 * Math.cos(am)} y={100 + 68 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="Georgia, serif" fontSize={name.length > 5 ? 8 : name.length > 3 ? 10 : 14}
-                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}{group.id==='custom'&&<title>点击更换 {labels[i]} 的和弦</title>}</text>
+                  fill={on ? 'rgba(255,232,196,1)' : 'rgba(255,241,217,0.91)'} style={{ transition: 'fill .18s' }}>{name}{!song&&<title>点击更换 {labels[i]} 的和弦</title>}</text>
                 <text x={100 + 86 * Math.cos(am)} y={100 + 86 * Math.sin(am)} textAnchor="middle" dominantBaseline="central" fontFamily="monospace" fontSize="8" fill="rgba(255,225,182,0.72)">{labels[i]}</text>
               </g>
             )
@@ -1007,23 +1041,21 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
           <button type="button" onClick={() => navigateBank('first')} title="Z 第一组">|‹</button>
           <button type="button" onClick={() => changeGroup(-1)} title="Q 上一组" aria-label="上一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>‹</button>
           <select className="cf-banks" aria-label="选择和弦组" value={groupIdx} onChange={e=>{selectBank(Number(e.target.value),keys.current.shift);e.target.blur()}}>
-            {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{i+1}. {g.label}{shift?' ＋':''}</option>)}
+            {CHORD_GROUPS.map((g,i)=><option key={g.id} value={i}>{i+1}. {g.label}{shift?' · X':''}</option>)}
           </select>
           <button type="button" onClick={() => changeGroup(1)} title="E 下一组" aria-label="下一组和弦" style={{ padding: '2px 8px', color: 'rgba(255,231,199,0.92)' }}>›</button>
           <button type="button" onClick={() => navigateBank('last')} title="C 最后一组">›|</button>
         </div>
         <div className="cf-mini">
-          {group.id==='custom'?<>
-            <button aria-pressed={shift} title="X 切换主组与扩展" onClick={toggleExtension}>{shift?'回主组':'扩展'} · X</button>
-            <button aria-label="编辑自定义和弦" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys('custom')}}>编辑</button>
-          </>:<button aria-pressed={locked} title="R 切换扩展和弦" onClick={toggleExtension}>{locked?'扩展已锁定':shift?'临时扩展':'扩展和弦'} · R</button>}
+          <button aria-pressed={shift} title="X 或 R 切换主组与扩展" onClick={toggleExtension}>{shift?(locked?'回主组':'临时扩展'):'扩展'} · X</button>
+          <button aria-label={'编辑 '+CHORD_GROUPS[groupIdx].label+' 和弦'} aria-haspopup="dialog" disabled={disabled} onClick={()=>{showHelp(false);editKeys({bankId:group.id})}}>编辑</button>
           <button aria-label="换组快捷键" aria-haspopup="dialog" onClick={()=>{showHelp(false);editKeys(true)}}>键位{codeFor(bindings,group.id)?.slice(3) && ' · '+codeFor(bindings,group.id).slice(3)}</button>
           <button aria-expanded={help} aria-label="演奏提示" onClick={()=>showHelp(!help)}>?</button>
         </div>
         </>}
-        {group.id==='custom'&&<small style={{color:'#fff2d9',marginTop:5,whiteSpace:'nowrap',textShadow:'0 1px 4px #000'}}>点和弦名更换 · 点扇区演奏</small>}
+        {!song&&<small style={{color:'#fff2d9',marginTop:5,whiteSpace:'nowrap',textShadow:'0 1px 4px #000'}}>点和弦名更换 · 点扇区演奏</small>}
         {song?.tab&&guide?<Picking {...{guide,song,chord,glow}}/>:showFingering&&cur&&(song||!help)&&<ChordGrip glow={glow} name={chord} shape={cur.shape} shortcut={labels[group.chords.indexOf(chord)]}/>}
-        {help&&!song&&<div className="cf-help">Q/E 前后换组 · Z/C 首末组<br/>[ ] 换组 · WASD 选和弦 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>空格 J K L ; ' · 六弦至一弦</div>}
+        {help&&!song&&<div className="cf-help">Q/E 前后换组 · Z/C 首末组<br/>[ ] 换组 · WASD 选和弦<br/>X/R 切换扩展 · Shift 临时扩展<br/>0 至 5 拨弦 · 6 ↓ 7 ↑ · 9 止音<br/>空格 J K L ; ' · 六弦至一弦</div>}
       </div>
 
       <div className="cf-playing">
