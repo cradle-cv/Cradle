@@ -113,7 +113,7 @@ export default function GardenTextbook({ modeSwitch, reading, setReading }) {
     <header className="book-bar">
       <div className="book-nav"><Link href="/residency">← 驻地</Link>{modeSwitch}</div>
       <div className="book-credit">
-        <div className="garden-mode" role="group" aria-label="课本篇目">
+        <div className="garden-mode" role="group" aria-label="藝境篇目">
           <button type="button" aria-pressed={!painting} onClick={() => select('taohuayuan')}>桃花源记</button>
           <button type="button" aria-pressed={painting} onClick={() => select('jiangshan', reading.tour)}>千里江山图</button>
         </div>

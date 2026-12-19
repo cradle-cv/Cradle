@@ -278,8 +278,8 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
 
   const modeSwitch = <div className="garden-mode" role="group" aria-label="后庭万象">
     <button type="button" aria-pressed={mode === 'ink'} onClick={() => switchMode('ink')}>心象</button>
-    <button type="button" aria-pressed={city} onClick={() => switchMode('city')}>城市</button>
-    <button type="button" aria-pressed={textbook} onClick={() => switchMode('textbook')}>课本</button>
+    <button type="button" aria-pressed={city} onClick={() => switchMode('city')}>舊城</button>
+    <button type="button" aria-pressed={textbook} onClick={() => switchMode('textbook')}>藝境</button>
   </div>
   const night = mode === 'ink' && scene?.time === 'night' && scene?.weather !== 'snow'
   const ins = scene ? inscription(scene, `${ganzhi()} 驻地写意`) : null

@@ -3,7 +3,7 @@ import GardenShanshui from '@/components/GardenShanshui'
 
 export const metadata = {
   title: '后庭万象 · 后院花园 · 驻地 · Cradle摇篮',
-  description: '心象里，落笔成山水。城市里，循着晨昏与四季漫游臨安与豫章。课本里，读陶渊明《桃花源记》，赏王希孟《千里江山图》。',
+  description: '心象裡，落筆成山水。舊城裡，循著晨昏與四季漫遊臨安與豫章。藝境裡，讀陶淵明《桃花源記》，賞王希孟《千里江山圖》。',
 }
 
 export default async function GardenPage({ searchParams }) {

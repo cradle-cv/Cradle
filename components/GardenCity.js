@@ -64,7 +64,7 @@ export default function GardenCity({initialCity, musicOn, toggleMusic, modeSwitc
    setCity(next)
  }
  const cities=<strong>
-   <span className="garden-mode" role="group" aria-label="选择城市" style={{justifyContent:'center'}}>
+   <span className="garden-mode" role="group" aria-label="選擇舊城" style={{justifyContent:'center'}}>
      <button type="button" aria-pressed={city==='linan'} onClick={()=>choose('linan')}>臨安</button>
      <button type="button" aria-pressed={city==='yuzhang'} onClick={()=>choose('yuzhang')}>豫章</button>
    </span>
