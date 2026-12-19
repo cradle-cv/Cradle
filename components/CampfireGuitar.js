@@ -486,8 +486,8 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
 
   const [bindings,saveBindings]=useState(bankKeys)
   const [custom,setCustom]=useState({})
-  useEffect(()=>setCustom(readCustom()),[])
-  const bank=useCallback((index,extended)=>resolveBank(index,extended,custom),[custom])
+  const customRef=useRef({})
+  const bank=useCallback((index,extended)=>resolveBank(index,extended,customRef.current),[custom])
   const [editing,editKeys]=useState(false)
   useEffect(()=>saveBindings(readBanks()),[])
   const [groupIdx, setGroupIdx] = useState(0)
@@ -539,6 +539,19 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
   },[song,setChord])
   useEffect(()=>{onBank(bank(groupIdx,shift))},[onBank,groupIdx,shift,bank])
   const keys=useRef({index:0,shift:false,held:new Set(),shifts:new Set(),locked:false,release:null})
+  useEffect(()=>{
+    const saved=readCustom()
+    const state=keys.current
+    const previous=resolveBank(state.index,state.shift,customRef.current).chords
+    const slot=previous.indexOf(chordRef.current)
+    customRef.current=saved
+    setCustom(saved)
+    // Restore the selected position as well as the wheel when stored settings load.
+    if(!songRef.current&&slot>=0){
+      const chord=resolveBank(state.index,state.shift,saved).chords[slot]
+      if(chord!==chordRef.current)setChord(chord)
+    }
+  },[setChord])
   const selectBank=useCallback((index,extended)=>{
     const state=keys.current
     const old=bank(state.index,state.shift)
@@ -982,7 +995,8 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
       {editing?.bankId&&<CustomEditor key={editing.bankId} bankId={editing.bankId} initial={editing.slot||null} value={bankPages(editing.bankId,custom)} close={()=>editKeys(false)} save={next=>{
         const state=keys.current
         const slot=editing.slot?.index??Math.max(0,bank(state.index,state.shift).chords.indexOf(chordRef.current))
-        const saved=persistBank(custom,editing.bankId,next)
+        const saved=persistBank(customRef.current,editing.bankId,next)
+        customRef.current=saved
         if(editing.slot){
           state.shift=state.locked=!!editing.slot.page
           lock(state.locked);setShift(state.shift)
