@@ -202,7 +202,8 @@ export default function CampfirePiano(){
       .np-settings label{display:grid;grid-template-columns:62px 1fr 35px;gap:5px;align-items:center;font-size:12px;min-height:30px}
       .np-settings input{width:100%;min-width:0;accent-color:#b7a17b}.np-settings small{opacity:.65;text-align:right;font-family:monospace}
       .np-settings a{display:block;color:#d6c9b27a;text-decoration:underline;font:10px system-ui;margin-top:7px}
-      .np-exercise select{width:100%;padding:6px;background:#141d25;border:1px solid #c4b18d40;border-radius:7px;color:#e8d4b4;color-scheme:dark}
+      .np-room .np-exercise select,.np-room .np-exercise select option{background-color:#141d25!important;color:#f4e3ca!important;-webkit-text-fill-color:#f4e3ca!important;color-scheme:dark}
+      .np-exercise select{width:100%;padding:6px;border:1px solid #c4b18d40;border-radius:7px}
       .np-progression{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
       .np-progression button{flex:1;min-width:36px;font:15px Georgia;padding:6px 4px;border:1px solid #dac6a32c;background:#ffffff08;border-radius:5px}
       .np-progression button[aria-pressed=true]{border-color:#d6b480b8;background:#d5b18420}
