@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto'
 import {MODELS,publicModels,isQwenPilot,callModel,validModel,modelConfigured} from '../../../lib/ai-hub.mjs'
 import {evidence,boundedOutput} from '../ai-hub/seed-recovery.mjs'
-import {calibrated,gradeWithGate,gradeEvidence,mergeAiRetry,parseAiResult,gradingProfiles} from './ai-grade.mjs'
+import {isThesis,thesisEvidence} from './thesis.mjs'
+import {gradeThesis,calibrated,gradeWithGate,gradeEvidence,mergeAiRetry,parseAiResult,gradingProfiles} from './ai-grade.mjs'
 
 export async function modelChoices(db) {
  const {data,error}=await db.from('lulu_ai_gate').select('id,usage_month,month_calls,cooldown_until')
@@ -62,13 +63,15 @@ export async function scoreSelected(db,owner,data,request=fetch){
  const sorted=ids.map(key=>works.data.find(w=>w.id===key))
  const first=sorted[0]
  if(!pending(first.result))return {model,processed:[first.id],saved:0,skipped:1,waiting:0}
- const doc=evidence({file:first.document},answer,first.student_name||'')
- if(!doc.paragraphs.length&&!doc.images.length)throw Error('未发现可评分的正文，请手动复核')
- const reference=evidence(answer.masterDoc,answer,first.student_name||'')
+ const thesis=isThesis(answer),extract=thesis?thesisEvidence:evidence
+ const doc=extract({file:first.document},answer,first.student_name||'')
+ if(!thesis&&!doc.paragraphs.length&&!doc.images.length)throw Error('未发现可评分的正文，请手动复核')
+ const reference=extract(answer.masterDoc,answer,first.student_name||'')
  const signature=JSON.stringify(doc)
  const group=sorted.filter(w=>w===first||(pending(w.result)&&w.document===first.document&&
-   JSON.stringify(evidence({file:w.document},answer,w.student_name||''))===signature))
- const fresh=await gradeWithGate(db,answer,doc,{purpose:'recovery',grade:(a,d)=>isQwenPilot(model)?
+   JSON.stringify(extract({file:w.document},answer,w.student_name||''))===signature))
+ const fresh=await gradeWithGate(db,answer,doc,{purpose:'recovery',grade:(a,d)=>thesis?
+   gradeThesis(a,d,reference,{request,timeoutMs:41000}):isQwenPilot(model)?
    pilotGrade(a,d,reference,request):gradeEvidence(a,d,reference,{timeoutMs:41000,request:boundedOutput(request,d,a.criteria)})})
  const changes=[]
  let waiting=0
