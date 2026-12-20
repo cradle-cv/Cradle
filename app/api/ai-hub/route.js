@@ -1,4 +1,5 @@
 import {requireAdmin} from '@/lib/serverAuth'
+import {amdTestState,runAmdTest} from './amd-test.mjs'
 import {probeQwenGrade} from './qwen-probe.mjs'
 import {isQwenPilot,SEED_MINI,isPaidModel,publicModels,validModel,modelConfigured,callModel} from '@/lib/ai-hub.mjs'
 import {gradeWithGate,aiFailureCode,teacherApproval,calibrated} from '../lulu-smart/ai-grade.mjs'
@@ -11,7 +12,7 @@ export async function GET(req){
  const db=auth.db
  const [s,g,e,t,b]=await Promise.all([db.from('cradle_ai_hub_settings').select('default_model,auto_enabled,paid_auto_enabled,seed_chat_limit,seed_chat_day,seed_chat_calls,last_worker_at,last_worker_status,updated_at').eq('id',1).single(),db.from('lulu_ai_gate').select('id,last_code,provider_code,lease_until,cooldown_until,usage_month,month_calls'),db.from('cradle_ai_hub_events').select('id,created_at,module,model,purpose,status,provider_code,input_tokens,output_tokens,duration_ms').order('created_at',{ascending:false}).limit(40),db.rpc('cradle_ai_hub_tasks'),db.from('lulu_office_bank').select('id,title,bank_revision,gradingProfile:answer->>gradingProfile,gradingModel:answer->>gradingModel').is('bank_deleted_at',null).not('answer->>gradingProfile','is',null).order('created_at',{ascending:false})])
  if(s.error||g.error||e.error||t.error||b.error)return reply({error:'读取AI Hub失败'},503)
- return reply({settings:s.data,models:publicModels().map(m=>({...m,state:g.data.find(v=>v.id===m.gate)||null})),events:e.data,tasks:t.data,banks:b.data,modules:[{id:'lulu',name:'彔彔 Office 智能评分',connected:true},{id:'xiaoxin',name:'小信教学助手',connected:s.data.seed_chat_limit>0&&modelConfigured(SEED_MINI)},{id:'cyberclass',name:'Cyberclass',connected:false},{id:'residency',name:'驻地心象',connected:false},{id:'pei',name:'配配识别',connected:false},{id:'trip',name:'旅行翻译',connected:false},{id:'rike',name:'艺术阅览室',connected:false},{id:'closet',name:'衣橱',connected:false}]})
+ return reply({amdTest:amdTestState(),settings:s.data,models:publicModels().map(m=>({...m,state:g.data.find(v=>v.id===m.gate)||null})),events:e.data,tasks:t.data,banks:b.data,modules:[{id:'lulu',name:'彔彔 Office 智能评分',connected:true},{id:'xiaoxin',name:'小信教学助手',connected:s.data.seed_chat_limit>0&&modelConfigured(SEED_MINI)},{id:'cyberclass',name:'Cyberclass',connected:false},{id:'residency',name:'驻地心象',connected:false},{id:'pei',name:'配配识别',connected:false},{id:'trip',name:'旅行翻译',connected:false},{id:'rike',name:'艺术阅览室',connected:false},{id:'closet',name:'衣橱',connected:false}]})
 }
 export async function POST(req){
  const auth=await requireAdmin(req);if(auth.error)return auth.error
@@ -23,6 +24,10 @@ export async function POST(req){
   if(d.seed_chat_limit!==undefined&&(!Number.isInteger(d.seed_chat_limit)||d.seed_chat_limit<0||d.seed_chat_limit>100000||(d.seed_chat_limit>0&&!modelConfigured(SEED_MINI))))return reply({error:'请配置豆包并检查每日答疑上限'},400)
   const u=await db.from('cradle_ai_hub_settings').update({...(d.seed_chat_limit===undefined?{}:{seed_chat_limit:d.seed_chat_limit}),default_model:d.default_model,auto_enabled:d.auto_enabled,paid_auto_enabled:d.paid_auto_enabled,updated_at:new Date().toISOString()}).eq('id',1);if(u.error)throw Error('保存设置失败')
   return reply({ok:true})
+ }
+ if(d.action==='amd_test'){
+  const {status,...result}=await runAmdTest()
+  return reply(result,status)
  }
  if(d.action==='probe'){
   if(!validModel(d.model)||!modelConfigured(d.model))return reply({error:'模型未配置'},400)
