@@ -421,154 +421,34 @@ function BankEditor({bindings,current,save,close}){
 }
 
 
-// Generic right-hand practice patterns. Each digit is the actual Campfire numpad
-// action, not a conventional guitar string number. A dot is one silent subdivision.
-const loopProfiles={
- folk:{bpm:80,patterns:[
-  {id:'finger',name:'经典分解',code:'02435343',meter:'4/4'},
-  {id:'mix',name:'扫拨混合',code:'64231323',meter:'4/4'},
-  {id:'strum',name:'民谣扫弦',code:'6.67.767',meter:'4/4'}
- ]},
- ballad:{bpm:72,patterns:[
-  {id:'soft',name:'抒情分解',code:'03432343',meter:'4/4'},
-  {id:'six',name:'六八摇曳',code:'023432',meter:'6/8'},
-  {id:'waltz',name:'三拍圆舞',code:'0.6.6.',meter:'3/4'}
- ]},
- jazz:{bpm:88,patterns:[
-  {id:'bass',name:'低音与和弦',code:'0.6.0.6.',meter:'4/4'},
-  {id:'swing',name:'摇摆分解',code:'03430343',meter:'4/4',swing:true},
-  {id:'sync',name:'爵士切分',code:'6..7.6.7',meter:'4/4',swing:true}
- ]},
- blues:{bpm:92,patterns:[
-  {id:'shuffle',name:'Shuffle',code:'06070607',meter:'4/4',swing:true},
-  {id:'stop',name:'布鲁斯断奏',code:'00690069',meter:'4/4',swing:true},
-  {id:'drive',name:'蓝调扫弦',code:'6.67.767',meter:'4/4'}
- ]},
- rock:{bpm:104,patterns:[
-  {id:'eighth',name:'八分下扫',code:'66666666',meter:'4/4'},
-  {id:'chop',name:'断奏重拍',code:'66966696',meter:'4/4'},
-  {id:'pulse',name:'低音交替',code:'06060607',meter:'4/4'}
- ]},
- color:{bpm:76,patterns:[
-  {id:'color',name:'色彩分解',code:'03453435',meter:'4/4'},
-  {id:'split',name:'低音扫拨',code:'0.6.0.7.',meter:'4/4'},
-  {id:'flow',name:'六八流动',code:'034543',meter:'6/8'}
- ]}
-}
-const loopProfileGroups={
- folk:['live','C','G','D','A','E','F','major','custom'],
- ballad:['minorA','minorC','minor','min7','minorExt','folk','add9','add11','sus'],
- jazz:['jazz','swing','maj7','six','majorExt','minorSix','halfDim'],
- blues:['blue','dom7'],
- rock:['power'],
- color:['dim','altered','extended','aug']
-}
-function loopProfileFor(id){
- return loopProfiles[Object.keys(loopProfileGroups).find(k=>loopProfileGroups[k].includes(id))||'folk']
-}
-// Keep the rhythm intact even for a custom chord with muted strings. 0 is the
-// automatic bass; if another digit points at a muted string, use the nearest
-// valid string and display that same number to the player.
-function loopAction(action,notes){
- if(!/^[1-5]$/.test(action)||!notes?.some(Boolean))return action
- const index=Number(action)
+
+// Eight-note arpeggio references, using the existing 0–5 numpad actions.
+// These are display-only: no audio scheduling, tempo control, or playback buttons.
+const arpeggioPatterns=['02435343','02343234','03432343','03435343','03230343','01232123','01230123','03040305']
+const lowStringPatterns=['01232123','01230123','02120312','03230343',...arpeggioPatterns]
+function arpeggioDigit(digit,notes){
+ if(digit==='0'||!notes?.some(Boolean))return digit
+ const index=Number(digit)
  const dropD=notes[0]==null&&notes[1]==null&&notes[2]==='D3'
- if(notes[index]||(index===1&&dropD))return action
+ if(notes[index]||(index===1&&dropD))return digit
  const valid=notes.map((note,i)=>note?i:null).filter(i=>i!==null)
  return String(valid.reduce((best,i)=>Math.abs(i-index)<Math.abs(best-index)?i:best,valid[0]))
 }
-function loopSequence(pattern,notes){
- return [...pattern.code].map(action=>loopAction(action,notes)).join('')
+function arpeggioHints(groupId,notes){
+ const candidates=groupId==='power'?lowStringPatterns:arpeggioPatterns
+ return [...new Set(candidates.map(pattern=>[...pattern].map(digit=>arpeggioDigit(digit,notes)).join('')))].slice(0,3)
 }
-function loopStepMs(pattern,bpm,index){
- const beat=60000/bpm
- if(pattern.meter==='6/8')return beat/3
- if(pattern.swing)return beat*(index%2?1/3:2/3)
- return beat/2
-}
-function RhythmLoops({groupId,chord,ensureAudio,perform,stopRef}){
- const profile=loopProfileFor(groupId)
- const [bpm,setBpm]=useState(profile.bpm)
- const tempo=useRef(profile.bpm)
- const [active,setActive]=useState(null),[step,setStep]=useState(-1),[error,setError]=useState('')
- const run=useRef({token:0,timer:null,pattern:null})
- const player=useRef(perform)
- useEffect(()=>{player.current=perform},[perform])
- const cancel=useCallback(()=>{
-  run.current.token++
-  clearTimeout(run.current.timer)
-  run.current.timer=null
-  run.current.pattern=null
- },[])
- const stop=useCallback(()=>{
-  cancel()
-  setActive(null)
-  setStep(-1)
- },[cancel])
- useEffect(()=>{
-  stopRef.current=stop
-  const hidden=()=>{if(document.hidden)stop()}
-  document.addEventListener('visibilitychange',hidden)
-  return ()=>{
-   document.removeEventListener('visibilitychange',hidden)
-   if(stopRef.current===stop)stopRef.current=null
-   cancel()
-  }
- },[stopRef,stop,cancel])
- async function toggle(pattern){
-  if(run.current.pattern===pattern.id){stop();return}
-  cancel()
-  const token=run.current.token
-  run.current.pattern=pattern.id
-  setActive(pattern.id);setStep(-1);setError('')
-  try{
-   const audio=await ensureAudio()
-   if(run.current.token!==token)return
-   if(!audio)throw new Error('audio')
-   let index=0,next=performance.now()
-   const tick=()=>{
-    if(run.current.token!==token)return
-    player.current(pattern,index)
-    setStep(index)
-    const interval=loopStepMs(pattern,tempo.current,index)
-    index=(index+1)%pattern.code.length
-    next+=interval
-    if(next<performance.now())next=performance.now()+interval
-    run.current.timer=setTimeout(tick,Math.max(0,next-performance.now()))
-   }
-   tick()
-  }catch{
-   if(run.current.token===token){stop();setError('无法启音，请再试一次')}
-  }
- }
+function ArpeggioHints({groupId,chord}){
  const notes=(CHORD_LIB[chord]||voicing(chord))?.notes
- return <aside className="cf-loop-panel" aria-label="推荐循环指法">
-  <header><b>右手循环</b><span>{bpm} BPM</span></header>
-  <input aria-label="循环指法速度 BPM" type="range" min="48" max="160" step="2" value={bpm} onChange={e=>{tempo.current=+e.target.value;setBpm(+e.target.value)}}/>
-  <div className="cf-loop-list">{profile.patterns.map(pattern=>{
-   const code=loopSequence(pattern,notes),playing=active===pattern.id
-   return <button key={pattern.id} type="button" className="cf-loop-row" aria-pressed={playing} aria-label={(playing?'停止循环 ':'循环试听 ')+pattern.name+' '+code} onClick={e=>{e.currentTarget.blur();toggle(pattern)}}>
-    <span className="cf-loop-name">{pattern.name}<small>{pattern.meter}{pattern.swing?' 摇摆':''}</small><i aria-hidden="true">{playing?'■':'▶'}</i></span>
-    <span className="cf-loop-digits" aria-label={code}>{[...code].map((digit,i)=><span key={i} data-beat={playing&&step===i}>{digit==='.'?'·':digit}</span>)}</span>
-   </button>
-  })}</div>
-  <p>0 低音 · 1至5 五至一弦<br/>6↓ 7↑ 9 止音 · 为休止<br/>点选循环，左手可换和弦</p>
-  {error&&<small role="alert">{error}</small>}
+ return <aside className="cf-arpeggios" aria-label="常用分解和弦指法">
+  <span className="cf-arpeggios-label">分解和弦</span>
+  {arpeggioHints(groupId,notes).map(code=><div key={code} className="cf-arpeggio-code" aria-label={code}>{code.slice(0,4)} {code.slice(4)}</div>)}
   <style>{`
-   .cf-loop-panel{position:absolute;right:calc(100% + 12px);top:0;width:clamp(154px,17vw,208px);box-sizing:border-box;padding:9px 10px;background:linear-gradient(145deg,#101f2173,#241b1466);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border:1px solid #ffe0ad30;border-radius:13px;color:#fff0d7;z-index:1;box-shadow:0 5px 16px #0002;text-shadow:0 1px 4px #000b}
-   .cf-loop-panel header{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:12px;letter-spacing:.2px;color:#f6dbb4}
-   .cf-loop-panel header b{font-size:13px;color:#fff1d4}.cf-loop-panel header span{font:11px monospace;white-space:nowrap}
-   .cf-loop-panel input{display:block;width:100%;margin:4px 0 7px;accent-color:#eeb67d;height:14px;cursor:pointer}
-   .cf-loop-list{display:grid;gap:5px}
-   .cf-room .cf-loop-panel .cf-loop-row{display:block;text-align:left;padding:5px 6px;min-height:0;min-width:0;width:100%;font-size:12px;line-height:1.35;color:#fff1d7;background:#0b141321;border:1px solid #e4c08a22;border-radius:7px}
-   .cf-room .cf-loop-panel .cf-loop-row:hover,.cf-room .cf-loop-panel .cf-loop-row[aria-pressed=true]{background:#edab6422;border-color:#ffc480;color:#ffdcad}
-   .cf-loop-name{display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
-   .cf-loop-name small{font:10px monospace;color:#e4bf96;margin-left:auto}.cf-loop-name i{font-size:9px;font-style:normal;color:#ffc275}
-   .cf-loop-digits{display:flex;gap:2px;justify-content:space-between;font:600 clamp(16px,1.4vw,21px) monospace;letter-spacing:.1px;line-height:1.3;margin-top:3px}
-   .cf-loop-digits span{flex:1;text-align:center;border-radius:3px}.cf-loop-digits span[data-beat=true]{background:#ffcd89;color:#24190d;text-shadow:none}
-   .cf-loop-panel p{font:10px/1.5 system-ui,sans-serif;color:#dcc6a9;margin:7px 0 0}
-   @media(max-width:700px),(max-aspect-ratio:4/5){.cf-loop-panel{right:calc(100% + 6px);width:min(44vw,174px);padding:6px}.cf-loop-panel header b{font-size:12px}.cf-loop-panel header span,.cf-loop-name small{font-size:9px}.cf-loop-panel .cf-loop-row{padding:4px!important}.cf-loop-name{font-size:11px}.cf-loop-digits{font-size:16px}.cf-loop-panel p{font-size:9px}}
-   @media(max-height:540px) and (orientation:landscape){.cf-loop-panel{right:calc(100% + 155px);width:155px;top:0;padding:5px}.cf-loop-panel .cf-loop-row{padding:3px 5px}.cf-loop-digits{font-size:14px}.cf-loop-panel p{font-size:9px;margin-top:4px}}
+   .cf-arpeggios{position:absolute;right:calc(100% + 16px);top:12%;width:clamp(120px,15vw,184px);z-index:1;pointer-events:none;background:transparent;border:0;box-shadow:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:10px;color:rgba(255,235,208,.62);text-shadow:0 1px 4px rgba(0,0,0,.62)}
+   .cf-arpeggios-label{font:12px system-ui,sans-serif;letter-spacing:.15em;color:rgba(255,235,208,.55)}
+   .cf-arpeggio-code{font:600 clamp(15px,1.55vw,22px)/1.3 monospace;letter-spacing:.10em;white-space:nowrap}
+   @media(max-width:700px),(max-aspect-ratio:4/5){.cf-arpeggios{right:calc(100% + 8px);width:min(40vw,152px);gap:8px}.cf-arpeggio-code{font-size:clamp(12px,4vw,18px)}.cf-arpeggios-label{font-size:10px}}
+   @media(max-height:540px) and (orientation:landscape){.cf-arpeggios{right:calc(100% + 155px);width:140px;top:10%;gap:6px}.cf-arpeggio-code{font-size:16px}}
   `}</style>
  </aside>
 }
@@ -635,7 +515,6 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
   const strokeRef = useRef({ hits: [], lastRecord: 0 })
   const pointers = useRef(new Map())
   const chordRef = useRef('C')
-  const loopStop=useRef(null)
   const geo = useRef({ w: 0, h: 0, ys: [] })
 
   const [bindings,saveBindings]=useState(bankKeys)
@@ -844,13 +723,6 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
     if(voiceRef.current&&Tone.getContext().state==='running')pluck(s,.74,0,pitch)
     else ensureAudio().then(()=>pluck(s,.74,0,pitch))
   },[pluck,melody])
-  const loopPerform=useCallback((pattern,index)=>{
-    const action=loopAction(pattern.code[index],CHORD_LIB[chordRef.current]?.notes)
-    if(action==='.')return
-    if(action==='9')silence()
-    else if(action==='6'||action==='7')strum(action==='6'?'down':'up')
-    else single(Number(action))
-  },[single,strum,silence])
   useEffect(()=>{
     api.current={
       guide:setGuide,light,
@@ -1053,7 +925,6 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
     if(disabled||editing)reset()
     const h=e=>{
       const a=e.target
-      if(e.key==='Escape')loopStop.current?.()
       if(editing||disabled||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||a?.isContentEditable||a?.closest?.('textarea,select,input:not([type=range])'))return
       const navigation={Insert:0,End:1,ArrowDown:2,PageDown:3,ArrowLeft:4,Clear:5,ArrowRight:6,Home:7,PageUp:9}
       const k=e.location===3&&Object.hasOwn(navigation,e.key)?'Numpad'+navigation[e.key]:e.code
@@ -1087,7 +958,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
       e.preventDefault()
       if(e.repeat)return
       if(k==='KeyX')return toggleExtension()
-      if(k==='Numpad9'||k==='Digit9'){loopStop.current?.();return silence()}
+      if(k==='Numpad9'||k==='Digit9')return silence()
       if(alt>=0)return single(alt,k!=='KeyN')
       if(/^(Numpad|Digit)[67]$/.test(k))return void strum(k.endsWith('7')?'up':'down')
       if(bindings[k]){
@@ -1176,7 +1047,7 @@ export default function CampfireGuitar({ mix,capo,setReady,song,size,scale,api, 
         <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
       </div>
 </div><div className="cf-dial">
-        {!song&&!practice&&!disabled&&!editing&&<RhythmLoops key={group.id} groupId={group.id} chord={chord} ensureAudio={ensureAudio} perform={loopPerform} stopRef={loopStop}/>}
+        {!song&&!practice&&!disabled&&!editing&&<ArpeggioHints groupId={group.id} chord={chord}/>}
         <svg ref={wheelRef} viewBox="0 0 200 200" style={{ width: '100%', aspectRatio: '1', touchAction: 'none', cursor: 'grab' }}
           onPointerDown={onWheelDown} onPointerMove={onWheelMove} onPointerUp={onWheelUp} onPointerCancel={onWheelUp}
           role="radiogroup" aria-label={`和弦轮，${group.label}`}>
