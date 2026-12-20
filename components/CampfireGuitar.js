@@ -555,12 +555,12 @@ function RhythmLoops({groupId,chord,ensureAudio,perform,stopRef}){
   <p>0 低音 · 1至5 五至一弦<br/>6↓ 7↑ 9 止音 · 为休止<br/>点选循环，左手可换和弦</p>
   {error&&<small role="alert">{error}</small>}
   <style>{`
-   .cf-loop-panel{position:absolute;right:calc(100% + 12px);top:0;width:clamp(154px,17vw,208px);box-sizing:border-box;padding:9px 10px;background:linear-gradient(145deg,#101f21eb,#241b14e6);border:1px solid #ffe0ad3d;border-radius:13px;color:#fff0d7;z-index:1;box-shadow:0 7px 20px #0005}
+   .cf-loop-panel{position:absolute;right:calc(100% + 12px);top:0;width:clamp(154px,17vw,208px);box-sizing:border-box;padding:9px 10px;background:linear-gradient(145deg,#101f2173,#241b1466);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border:1px solid #ffe0ad30;border-radius:13px;color:#fff0d7;z-index:1;box-shadow:0 5px 16px #0002;text-shadow:0 1px 4px #000b}
    .cf-loop-panel header{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:12px;letter-spacing:.2px;color:#f6dbb4}
    .cf-loop-panel header b{font-size:13px;color:#fff1d4}.cf-loop-panel header span{font:11px monospace;white-space:nowrap}
    .cf-loop-panel input{display:block;width:100%;margin:4px 0 7px;accent-color:#eeb67d;height:14px;cursor:pointer}
    .cf-loop-list{display:grid;gap:5px}
-   .cf-room .cf-loop-panel .cf-loop-row{display:block;text-align:left;padding:5px 6px;min-height:0;min-width:0;width:100%;font-size:12px;line-height:1.35;color:#fff1d7;background:#ffffff06;border:1px solid #e4c08a32;border-radius:7px}
+   .cf-room .cf-loop-panel .cf-loop-row{display:block;text-align:left;padding:5px 6px;min-height:0;min-width:0;width:100%;font-size:12px;line-height:1.35;color:#fff1d7;background:#0b141321;border:1px solid #e4c08a22;border-radius:7px}
    .cf-room .cf-loop-panel .cf-loop-row:hover,.cf-room .cf-loop-panel .cf-loop-row[aria-pressed=true]{background:#edab6422;border-color:#ffc480;color:#ffdcad}
    .cf-loop-name{display:flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
    .cf-loop-name small{font:10px monospace;color:#e4bf96;margin-left:auto}.cf-loop-name i{font-size:9px;font-style:normal;color:#ffc275}
