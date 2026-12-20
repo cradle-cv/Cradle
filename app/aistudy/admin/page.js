@@ -9,6 +9,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { TASKS, LABS, QUIZ, GAMES } from '../kb'
+import OfficeHistory, {useOfficeHistory} from './OfficeHistory'
+import {classList} from './office-history.mjs'
 import PointsAdmin from './points'
 
 const TOKEN_KEY = 'xiaoxin:admin'
@@ -416,6 +418,12 @@ function Dashboard({ token, onOut }) {
   const [teachers, setTeachers] = useState([])
   const [games, setGames] = useState(null)
   const [files, setFiles] = useState(null)
+  const [officeRefresh, setOfficeRefresh] = useState(0)
+  const office = useOfficeHistory(token, null, officeRefresh)
+  const active = classList(office.data || [])
+  const activeNames = new Set(active.map(c=>c.cls))
+  const remaining = (data?.classes || []).filter(c=>!activeNames.has(c.cls))
+  const [allClasses, setAllClasses] = useState(false)
 
   async function load() {
     setLoading(true); setErr('')
@@ -470,14 +478,19 @@ function Dashboard({ token, onOut }) {
       <header className="db-bar">
         <a className="db-logo" href="/aistudy">← <b>小信</b> · 数据看板</a>
         <div className="db-row db-filters">
-          <select className="db-input db-sel" value={cls} onChange={e => setCls(e.target.value)} aria-label="班级">
+          <select className="db-input db-sel" value={cls} onChange={e => e.target.value==='__show_others__'?setAllClasses(true):setCls(e.target.value)} aria-label="班级">
             <option value="">全部班级</option>
-            {(data?.classes || []).map(c => <option key={c.cls} value={c.cls}>{c.cls}（{c.n} 人）</option>)}
+            {!office.data && !office.error && !data?.demo && cls && !allClasses && <option value={cls}>{cls}</option>}
+            {!!active.length && <optgroup label="有 Office 提交的班级">
+              {active.map(c=><option key={c.cls} value={c.cls}>{c.cls}（{c.tasks} 次作业）</option>)}
+            </optgroup>}
+            {(allClasses || data?.demo || office.error || (office.data && !active.length)) && remaining.map(c => <option key={c.cls} value={c.cls}>{c.cls}（{c.n} 人）</option>)}
+            {!!active.length && !allClasses && !!remaining.length && <option value="__show_others__">显示其他班级…</option>}
           </select>
           <select className="db-input db-sel" value={days} onChange={e => setDays(+e.target.value)} aria-label="时间范围">
             <option value={7}>近 7 天</option><option value={30}>近 30 天</option><option value={90}>近 90 天</option><option value={365}>近一年</option>
           </select>
-          <button className="db-ghost" onClick={load} disabled={loading}>{loading ? '刷新中…' : '刷新'}</button>
+          <button className="db-ghost" onClick={()=>{setOfficeRefresh(n=>n+1);load()}} disabled={loading}>{loading ? '刷新中…' : '刷新'}</button>
           <button className="db-ghost" onClick={exportCsv} disabled={!students.length}>导出 Excel</button>
           <button className="db-ghost" onClick={() => setPw(true)}>改密码</button>
           <button className="db-ghost" onClick={logout}>退出</button>
@@ -497,6 +510,7 @@ function Dashboard({ token, onOut }) {
           <Tile k="知识点浏览" v={S.kp} sub={`心愿 ${S.wishes} 个`} />
         </div>
 
+        {!data.demo && <OfficeHistory key={cls} token={token} cls={cls} choose={setCls} index={office} refresh={officeRefresh}/>}
         <div className="db-grid2">
           <section className="db-card">
             <h2>每天有多少人在学</h2>
@@ -638,6 +652,41 @@ export default function AIStudyAdmin() {
 
 /* ============================== 样式 ============================== */
 const CSS = String.raw`
+.oh{scroll-margin-top:100px}
+.oh small{display:block;color:var(--muted);font-size:.8rem;font-weight:400}
+.oh h2 small{display:inline-block;margin-left:8px}
+.oh .oh-tools{justify-content:space-between;margin-bottom:10px}
+.oh .oh-classes,.oh .oh-people{display:grid;margin:6px 0 12px}
+.oh .oh-class,.oh summary,.oh .oh-detail{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.oh .oh-class{border:none;border-top:1px solid var(--line);background:transparent;font-size:.92rem}
+.oh .oh-class>span:last-child,.oh .oh-counts{font-size:.85rem;color:var(--muted)}
+.oh .oh-counts{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:flex-end}
+.oh .oh-counts span,.oh b{white-space:nowrap}
+.oh b{color:#83c4ff}
+.oh .oh-wait{color:#f9c37d}
+.oh .oh-task{border:1px solid var(--line);border-radius:12px;margin-top:8px;overflow:hidden}
+.oh summary{list-style:none;font-size:.9rem}
+.oh summary::-webkit-details-marker{display:none}
+.oh summary:before{content:'›';color:var(--a);font-size:1.2rem}
+.oh summary>span:first-child{flex:1}
+.oh details[open]>summary:before{transform:rotate(90deg)}
+.oh .oh-task[open]>summary,.oh .oh-class:hover,.oh summary:hover{background:rgba(77,163,255,.09)}
+.oh .oh-search input{flex:1 1 175px}
+.oh .oh-list{padding:12px}
+.oh .oh-people>details{border-top:1px solid var(--line)}
+.oh .oh-people>details>summary small{display:inline;margin:0 6px}
+.oh .oh-attempt{padding:10px 16px;margin:5px 0 6px;background:rgba(0,0,0,.18);font-size:.85rem}
+.oh .oh-attempt summary{justify-content:flex-start}
+.oh .oh-detail{cursor:default;border-top:1px solid var(--line)}
+@media(max-width:720px){
+  .oh .oh-class,.oh .oh-task>summary{flex-direction:column;align-items:flex-start;gap:4px}
+  .oh .oh-task>summary{position:relative;padding-left:26px}
+  .oh .oh-task>summary:before{position:absolute;left:10px;top:6px}
+  .oh .oh-counts{justify-content:flex-start}
+  .oh .oh-tools input{width:100%}
+  .oh .oh-list,.oh .oh-attempt{padding:8px}
+}
+
 body{background:#06080F!important}
 .db{--bg:#06080F;--card:#0E1424;--line:rgba(140,160,210,.16);--line2:rgba(140,160,210,.3);--ink:#EAF0FF;--muted:#9AA6C2;--faint:#606B88;--a:#4DA3FF;--b:#B07CFF;
   min-height:100vh;background:radial-gradient(900px 500px at 10% -10%,rgba(77,163,255,.12),transparent 60%),var(--bg);color:var(--ink);
