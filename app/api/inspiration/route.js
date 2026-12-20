@@ -1,3 +1,4 @@
+import { openQuestionPoints } from '@/lib/galleryQuizPoints'
 import { NextResponse } from 'next/server'
 import { requireUser } from '@/lib/serverAuth'
 import { award, toClient, isUuid, CONTENT_DAILY_CAP } from '@/lib/pointsServer'
@@ -159,7 +160,7 @@ async function handleQuiz(db, user, questionId) {
     desc = `感知题「${short}…」`
   } else if (kind === 'open') {
     if ((ans.open_text || '').trim().length < 5) return no('no_answer')
-    points = 10
+    points = openQuestionPoints(q)
     desc = `开放题「${short}…」`
   } else {
     let opts = q.options

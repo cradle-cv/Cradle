@@ -1,4 +1,5 @@
 'use client'
+import { openQuestionPoints } from '@/lib/galleryQuizPoints'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -496,12 +497,12 @@ export default function GalleryDetailPage() {
     try {
       await supabase.from('user_answers').insert({
         user_id: currentUser.id, question_id: question.id, article_id: work.puzzle_article_id,
-        selected_option: null, is_correct: null, points_earned: 10, question_type: 'open', open_text: text,
+        selected_option: null, is_correct: null, points_earned: openQuestionPoints(question), question_type: 'open', open_text: text,
       })
     } catch (err) { console.error(err) }
 
     setUserAnswers(prev => ({ ...prev, [question.id]: { selected: null, is_correct: null, open_text: text } }))
-    await awardInspirationPoints('quiz', 10, `开放题「${question.question_text.slice(0, 12)}…」`, question.id)
+    await awardInspirationPoints('quiz', openQuestionPoints(question), `开放题「${question.question_text.slice(0, 12)}…」`, question.id)
   }
 
   function toggleMultiOption(questionId, label) {
@@ -626,7 +627,8 @@ export default function GalleryDetailPage() {
 
   const puzzlePoints = questions.reduce((sum, q) => {
     const t = q.question_type_v2 || 'knowledge'
-    return sum + (t === 'perception' || t === 'open' ? 10 : (q.points || 20))
+    if (t === 'open') return sum + openQuestionPoints(q)
+    return sum + (t === 'perception' ? 10 : (q.points || 20))
   }, 0)
   const totalPossible = puzzlePoints + 20 + 20 + 15
 
@@ -1043,7 +1045,7 @@ function QuestionCard({ question, index, answer, multiSelections, onSingleAnswer
     perception: { label: '感知题', bg: '#F0FDF4', color: '#15803D' }, open: { label: '开放题', bg: '#FFF7ED', color: '#C2410C' },
   }
   const tag = tagMap[qType] || tagMap.single
-  const pointsDisplay = isPerception || isOpen ? '+10✨' : `+${question.points || 20}✨`
+  const pointsDisplay = isOpen ? `+${openQuestionPoints(question)}✨` : isPerception ? '+10✨' : `+${question.points || 20}✨`
 
   return (
     <div className="bg-white rounded-2xl p-6 shadow-sm">
@@ -1061,13 +1063,13 @@ function QuestionCard({ question, index, answer, multiSelections, onSingleAnswer
             <textarea value={openText} onChange={e => onOpenTextChange(e.target.value)} rows={3} className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm text-gray-900 resize-none" placeholder="写下你的感受…" />
             <div className="flex items-center justify-between mt-2">
               <span className="text-xs" style={{ color: openText.trim().length >= 5 ? '#10B981' : '#D1D5DB' }}>{openText.trim().length} / 5 字以上</span>
-              <button onClick={onSubmitOpen} disabled={openText.trim().length < 5} className="px-5 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ backgroundColor: '#111827' }}>记录 +10✨</button>
+              <button onClick={onSubmitOpen} disabled={openText.trim().length < 5} className="px-5 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ backgroundColor: '#111827' }}>记录 {pointsDisplay}</button>
             </div>
           </div>
         ) : (
           <div>
             <div className="px-4 py-4 rounded-xl border-l-4 text-sm leading-relaxed" style={{ backgroundColor: '#FFF7ED', borderColor: '#F97316', color: '#374151' }}>{convert(answer.open_text)}</div>
-            <p className="text-xs mt-2" style={{ color: '#9CA3AF' }}>✓ 已记录 +10✨</p>
+            <p className="text-xs mt-2" style={{ color: '#9CA3AF' }}>✓ 已记录 {pointsDisplay}</p>
           </div>
         )}</div>
       )}
