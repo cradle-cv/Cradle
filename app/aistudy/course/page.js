@@ -82,6 +82,19 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hero h1 .l2{display:block;background:linear-gradient(95deg,#4DA3FF 0%,#B07CFF 45%,#FF4F6D 75%,#FFB23F 100%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:sheen 9s ease-in-out infinite alternate}
 @keyframes sheen{to{background-position:100% 0}}
 .hero p.lede{max-width:34em;font-size:1.12rem;color:var(--muted);margin:0 0 28px}
+body:has(.aistudy [data-chapter="year2026"]:not([hidden]))>:is(.me-pill,.live-pill,.pt-pill,.live-panel.idle,.live-panel.fold){position:relative;inset:auto;margin:6px 10px 16px}
+.aistudy .yr-link{position:relative;display:flex;width:100%;max-width:980px;align-items:center;gap:20px;background:#07090c url("/aistudy/course/y26/1.webp") right 49% / auto 285% no-repeat;color:white;min-height:96px;margin:0 0 18px;border:1px solid #454957;border-radius:var(--r);padding:20px 24px;text-align:left;cursor:pointer;isolation:isolate;overflow:hidden}
+.aistudy .yr-link:before{content:"";position:absolute;inset:0;background:linear-gradient(95deg,#080b10 10%,#080b10eb 52%,transparent 86%);z-index:-1}
+.aistudy .yr-link:hover,.aistudy .yr-link:focus-visible{border-color:#ffac82}
+.yr-link span{color:#ffb28a;font-size:.88rem;letter-spacing:.08em}
+.yr-link b{font-size:clamp(1.12rem,2.1vw,1.55rem);letter-spacing:.03em}
+.yr-link small{color:#dfdfdf;font-size:.86rem}
+.aistudy .yr-open{max-width:1500px;padding:14px 0 0;scroll-margin-top:64px}
+.aistudy .yr-open .yr-title{display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
+.aistudy .yr-title h2{font-size:1rem;letter-spacing:0;margin:0}
+.yr-title a{margin-left:auto;color:#ffbc91;font-size:.86rem}
+.aistudy .yr-open iframe{display:block;width:100%;height:calc(100dvh - 155px);min-height:510px;border:none;background:#050606}
+@media(max-width:740px){.aistudy .yr-link{display:grid;gap:4px;padding:14px;background-size:auto 185%;background-position:calc(100% + 90px) 50%}.aistudy .yr-title .k{display:none}.aistudy .yr-title h2{font-size:.9rem}.aistudy .yr-open iframe{height:calc(100dvh - 144px)}}
 .route{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:980px}
 .route button{all:unset;cursor:pointer;display:grid;gap:4px;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);background:rgba(10,14,26,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform .2s,border-color .2s,box-shadow .2s}
 .route button:hover,.route button:focus-visible{transform:translateY(-3px);border-color:var(--acc);box-shadow:0 12px 40px -18px var(--acc)}
@@ -431,6 +444,7 @@ const HTML = String.raw`
       <button class="tab" role="tab" data-go="t6" aria-selected="false"><span class="n">06</span>操作系统</button>
       <button class="tab" role="tab" data-go="t7" aria-selected="false"><span class="n">07</span>文件管理</button>
       <button class="tab" role="tab" data-go="quiz" aria-selected="false"><span class="n">✓</span>小测</button>
+      <button class="tab" role="tab" data-go="year2026" aria-selected="false">年度专题</button>
     </nav>
     <button class="ghost" id="lectureBtn" aria-pressed="false" title="放大字号，适合投屏">讲课模式</button>
   </div>
@@ -443,7 +457,8 @@ const HTML = String.raw`
     <div class="hero-in">
       <div class="kick">信息技术基础 · 互动课堂 · 2026 秋</div>
       <h1>从一块芯片<span class="l2">到一个 AI 时代</span></h1>
-      <p class="lede">从电脑里面的零件，讲到正在改变每个行业的 AI，再到网络是怎么通的、电脑是怎么管的。每个知识点都配了能动手的实验和小游戏，所有案例更新到 2026 年 10 月。</p>
+      <p class="lede">从电脑里面的零件，讲到正在改变每个行业的 AI，再到网络是怎么通的、电脑是怎么管的。每个知识点都配了能动手的实验和小游戏，七个任务更新至 2026 年 10 月，年度专题更新至 12 月。</p>
+      <button class="yr-link" data-go="year2026"><span>年度专题</span><b>2026，我们走了多远？</b><small>20 幕互动课件　进入课堂 ↗</small></button>
       <div class="route">
         <button class="c1" data-go="t1"><span class="n">任务一</span><b>计算机发展与硬件</b><span class="d">从 ENIAC 到灵晟，拆开一台电脑，最后去配配装一台</span></button>
         <button class="c2" data-go="t2"><span class="n">任务二</span><b>软件、文件与多媒体</b><span class="d">扩展名、编码、声音图像视频，再来一局整理文件</span></button>
@@ -1545,7 +1560,14 @@ const HTML = String.raw`
   </section>
 </div>
 
-<div class="foot">信息技术基础互动课堂 · 内容更新至 2026 年 10 月 17 日。键盘 <span class="kbd">→</span> <span class="kbd">PageDown</span> 跳到下一个知识点，<span class="kbd">←</span> <span class="kbd">PageUp</span> 回到上一个，适合用翻页笔讲课。</div>
+<div class="chapter" data-chapter="year2026" style="--acc:#ffab80;--acc2:#ffdbb4;--acc-soft:#ffab8020" hidden>
+  <div class="opener yr-open" id="year2026">
+    <div class="yr-title"><span class="k">年度专题</span><h2>2026，我们走了多远？</h2><a href="/aistudy/course/2026.html" target="_blank" rel="noopener">独立放映 ↗</a></div>
+    <iframe title="2026，我们走了多远？互动课件" data-url="/aistudy/course/2026.html" allowfullscreen></iframe>
+  </div>
+</div>
+
+<div class="foot">信息技术基础互动课堂 · 年度专题更新至 2026 年 12 月 21 日。键盘 <span class="kbd">→</span> <span class="kbd">PageDown</span> 跳到下一个知识点，<span class="kbd">←</span> <span class="kbd">PageUp</span> 回到上一个，适合用翻页笔讲课。</div>
   </div>
 </main>
 
@@ -1761,6 +1783,11 @@ function showChapter(id,scroll=true){
   if(!ORDER.includes(id))id='t1';
   chapters.forEach(c=>c.hidden=c.dataset.chapter!==id);
   const ch=chapters.find(c=>c.dataset.chapter===id);
+  if(id==='year2026'){
+    const frame=$('iframe[data-url]',ch);
+    if(frame&&!frame.hasAttribute('src'))frame.src=frame.dataset.url;
+    if(!scroll&&location.hash==='#year2026')requestAnimationFrame(()=>$('.yr-open',ch).scrollIntoView({block:'start'}));
+  }
   $$('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.go===id?'true':'false'));
   document.documentElement.style.setProperty('--tacc',cssv('--acc',ch));document.documentElement.style.setProperty('--tacc2',cssv('--acc2',ch));
   $$('[data-w]',ch).forEach(initWidget);$$('.qc',ch).forEach(initQC);$$('.scrolly',ch).forEach(initScrolly);
@@ -1793,6 +1820,10 @@ lb.addEventListener('click',()=>setLecture(!document.documentElement.classList.c
 document.addEventListener('keydown',e=>{
   const t=e.target;if(t&&(/INPUT|SELECT|TEXTAREA/.test(t.tagName)||t.isContentEditable))return;if(e.altKey||e.ctrlKey||e.metaKey)return;
   const next=['ArrowRight','PageDown'].includes(e.key),prev=['ArrowLeft','PageUp'].includes(e.key);if(!next&&!prev)return;
+  const annual=$('.chapter:not([hidden]) .yr-open iframe');
+  if(annual && annual.getBoundingClientRect().top<innerHeight*.55 && annual.getBoundingClientRect().bottom>innerHeight*.45){
+    e.preventDefault();annual.contentWindow.postMessage({type:'xiaoxin:year2026',step:next?1:-1},location.origin);return;
+  }
   const list=$$('.chapter:not([hidden]) .opener, .chapter:not([hidden]) .kp, .chapter:not([hidden]) .step');if(!list.length)return;e.preventDefault();
   const tops=list.map(k=>k.getBoundingClientRect().top);let cur=-1;tops.forEach((tp,i)=>{if(tp<=110)cur=i});
   let i=next?cur+1:(cur>=0&&tops[cur]<-10?cur:cur-1);
