@@ -15,6 +15,7 @@ const DEFAULT_LINKS = [
   { href: '/artists', label: '艺术家' },
   { href: '/partners', label: '合作伙伴' },
   { href: '/residency', label: '驻地' },
+  { href: '/qunkong', label: '群控' },
 ]
 
 // 首页专用：点击后在本页滚动到对应区块，而不是跳转
@@ -28,6 +29,7 @@ export const HOME_LINKS = [
   { href: '/#artists', label: '艺术家' },
   { href: '/#partners', label: '合作伙伴' },
   { href: '/residency', label: '驻地' },
+  { href: '/qunkong', label: '群控' },
 ]
 
 export default function SiteNav({ links = DEFAULT_LINKS }) {
@@ -53,7 +55,7 @@ export default function SiteNav({ links = DEFAULT_LINKS }) {
               <img src="/image/logo.png" alt="Cradle摇篮" style={{ height: '99px', marginTop: '-10px' }} className="object-contain" />
             </div>
           </a>
-          <ul className="hidden lg:flex gap-6 xl:gap-8 text-sm text-gray-700">
+          <ul className="hidden lg:flex gap-4 xl:gap-6 text-sm text-gray-700">
             {links.map(l => (
               <li key={l.href} className="whitespace-nowrap">
                 <a href={l.href} className="hover:text-gray-900">{l.label}</a>
