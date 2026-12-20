@@ -38,7 +38,7 @@ function sections(buf,xml){
     右装订:on(s,'rtlGutter'),首页不同:on(s,'titlePg'),页码:[p.fmt||'decimal',p.start||'续前节'],...inherited}
  })
 }
-function stylesUsed(buf,xml){
+function stylesUsed(buf,xml,rows){
  const st=part(buf,'word/styles.xml'),styles=new Map()
  let normal='Normal'
  for(const s of nodes(st,'w:style')){
@@ -64,11 +64,20 @@ function stylesUsed(buf,xml){
   else if(visible<15&&!known?.match(/heading|标题|toc|目录/i))group='前部信息行'
   visible++
   const sp=Object.assign({},...layers.slice().reverse().map(s=>attr(s,'spacing')))
-  const gap=k=>sp[k+'Lines']!=null?Number(sp[k+'Lines'])/100+'行':Number(sp[k]||0)/20+'磅'
+  const gap=k=>Number(sp[k+'Lines'])?Number(sp[k+'Lines'])/100+'行':Number(sp[k]||0)/20+'磅'
   const page=layers.find(s=>tags(s,'w:pageBreakBefore').length)
   const r=p.runs.reduce((a,b)=>a.t.length>=b.t.length?a:b)
   const fmt=JSON.stringify([r.family.slice(0,24),r.size,r.bold,r.color.slice(0,10),p.align,p.line,p.indent,gap('before'),gap('after'),!!page&&on(page,'pageBreakBefore'),
     Number(tags(x,'w:spacing').find(a=>a.val)?.val||0)/20,tags(x,'w:u').find(a=>a.val&&a.val!=='none')?.val||'无'])
+  if(rows){
+   const clean=style.replace(/\s/g,'').replaceAll('論','论').replaceAll('標','标').replaceAll('題','题').replaceAll('圖','图')
+   const heading=clean.match(/^(?:heading|标题)([1-3])$/i)?.[1]
+   const role=heading?'h'+heading:/^(论文正文|正文样式)$/.test(clean)?'body':/^(图、?表标?题|题注|caption)$/i.test(clean)?'caption':/^toc[1-9]$|^目录[1-9]$/i.test(clean)?'toc':'other'
+   const sec=nodes(x,'w:sectPr')[0]
+   const line=JSON.parse(fmt)
+   rows.push({key:p.t.normalize('NFKC').replace(/\s/g,''),role,font:r.family,size:r.size,bold:r.bold,color:r.color,align:p.align,line:p.line,indent:p.indent,before:gap('before'),after:gap('after'),breakBefore:line[9],tracking:line[10],underline:line[11],
+    breakHere:tags(x,'w:br').some(a=>a.type==='page'),endSection:!!sec&&attr(sec,'type').val!=='continuous',i:p.i})
+  }
   if(!groups.has(group))groups.set(group,new Map())
   const counts=groups.get(group)
   counts.set(fmt,(counts.get(fmt)||0)+1)
@@ -79,15 +88,29 @@ function stylesUsed(buf,xml){
   return [key,[...m.values()].reduce((a,b)=>a+b,0),n,...JSON.parse(fmt)]
  })
 }
-export function thesisEvidence(doc,answer){
+export function thesisEvidence(doc,answer,rows){
  const buf=Buffer.from(doc.file,'base64'),xml=part(buf,'word/document.xml').replace(/<mc:Fallback\b[^>]*>[\s\S]*?<\/mc:Fallback>/g,'')
  if(!xml.includes('<w:document'))throw Error('无法读取论文')
  const core=part(buf,'docProps/core.xml'),app=part(buf,'docProps/app.xml'),settings=part(buf,'word/settings.xml')
  const title=prop(core,'dc:title'),author=prop(core,'dc:creator')
  const toc=fields(xml).find(f=>/^TOC\b/i.test(f))
+ const summary=stylesUsed(buf,part(buf,'word/document.xml'),rows)
+ if(rows){
+  const all=nodes(part(buf,'word/document.xml'),'w:p')
+  let last=-1,section=0
+  for(const p of rows){
+   const prior=all.slice(last+1,p.i).join('')
+   const boundaries=nodes(prior,'w:sectPr')
+   section+=boundaries.length
+   p.section=section
+   p.separate=p.breakBefore||p.breakHere||tags(prior,'w:br').some(a=>a.type==='page')||boundaries.some(s=>attr(s,'type').val!=='continuous')
+   last=p.i-1
+  }
+  rows.title=title
+ }
  const target=[answer.gradingRequirements,...answer.criteria.map(c=>c.label)].join(' ')
  return {文档属性:{标题已填:!!title,标题出现在要求中:!!title&&target.includes(title),作者已填:!!author,作者含学号和文字:/\d{4,}/.test(author)&&/[\p{L}]/u.test(author),单位已填:!!prop(app,'Company')},
   目录域:toc?(toc.match(/\\o\s*"(\d-\d)"/)?.[1]||'有'):'无',奇偶页不同:on(settings,'evenAndOddHeaders'),
   分节:sections(buf,xml),显式分页:tags(xml,'w:br').filter(a=>a.type==='page').length,
-  样式:stylesUsed(buf,part(buf,'word/document.xml'))}
+  样式:summary}
 }
