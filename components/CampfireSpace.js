@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic'
 import {supabase} from '@/lib/supabase'
 import ResidencyExitButton from '@/components/ResidencyExitButton'
 import CampfireGuitar from '@/components/CampfireGuitar'
+import CampfirePiano from './CampfirePiano'
 import {voicing} from './campKeys'
 
 const CampScore=dynamic(()=>import('./CampScore'),{ssr:false})
@@ -90,6 +91,31 @@ function CapoRitual({capo,change}){
  </>
 }
 export default function CampfireSpace() {
+  const [instrument,setInstrument]=useState('guitar')
+  const switchInstrument=(next,e)=>{
+    e.currentTarget.blur()
+    if(next===instrument)return
+    if(instrument==='guitar')window.dispatchEvent(new Event('campfire:save-before-switch'))
+    setInstrument(next)
+  }
+  return <>
+    {instrument==='guitar'?<CampfireGuitarRoom/>:<CampfirePiano/>}
+    <nav className="cf-instrument-switch" aria-label="乐器切换">
+      <button type="button" aria-pressed={instrument==='guitar'} onClick={e=>switchInstrument('guitar',e)}>吉他</button>
+      <button type="button" aria-pressed={instrument==='piano'} onClick={e=>switchInstrument('piano',e)}>钢琴</button>
+    </nav>
+    <style>{`
+      .cf-instrument-switch{position:fixed;top:16px;left:112px;z-index:101;display:flex;gap:2px;padding:3px;background:#0711179c;border:1px solid #dec3a12c;border-radius:22px;backdrop-filter:blur(9px);color:#e7d4b299;font:12px system-ui;white-space:nowrap}
+      .cf-instrument-switch button{padding:5px 13px;border:0;border-radius:17px;background:transparent;color:inherit;cursor:pointer;min-height:26px}
+      .cf-instrument-switch button[aria-pressed=true]{background:#cbb38b23;color:#ffe1b5}
+      .cf-instrument-switch button:hover{color:#ffe3ba}
+      .cf-instrument-switch button:focus-visible{outline:2px solid #ffe0ae}
+      @media(max-width:720px){.cf-instrument-switch{top:55px;left:16px}}
+      @media(max-height:450px) and (min-width:721px){.cf-instrument-switch{top:8px}}
+    `}</style>
+  </>
+}
+function CampfireGuitarRoom() {
   const api=useRef(null),listener=useRef(null)
   const [song,setSong]=useState(null)
   const [group,onBank]=useState(null)
@@ -171,6 +197,10 @@ export default function CampfireSpace() {
   useEffect(() => { try { localStorage.setItem('campfire_color', textColor) } catch (e) {} }, [textColor])
 
   function saveNow() { try { localStorage.setItem('campfire_text', text); setSaved(new Date()) } catch (e) {} }
+  useEffect(()=>{
+    window.addEventListener('campfire:save-before-switch',saveNow)
+    return ()=>window.removeEventListener('campfire:save-before-switch',saveNow)
+  },[text])
   function exportTxt() {
     if (!text.trim() && chordSequence.length === 0) return
     const header = chordSequence.length > 0 ? `${chordSequence.map(v=>v.name+(v.capo?' (夹'+v.capo+')':'')).join(' · ')}\n火前，${new Date().toLocaleDateString('zh-CN')}\n\n---\n\n` : ''
