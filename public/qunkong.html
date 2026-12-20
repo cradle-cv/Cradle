@@ -1,129 +1,449 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http://127.0.0.1:18763; img-src blob:; base-uri 'none'; form-action 'none'"><title>群控 · 摇篮</title>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http://127.0.0.1:18763; img-src blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>群控 · 摇篮</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;background:#f5f4ef;color:#182e29;font:15px/1.65 system-ui;max-width:1260px;padding:0 4vw 50px}header,.bar,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:22px 0;border-bottom:1px solid #d8dad3;justify-content:space-between}header a{font: bold 19px Georgia;letter-spacing:3px;text-decoration:none}a{color:#276453}h1{font:600 34px serif;margin:26px 0 14px}small,summary{color:#526860}button,input,select{font:inherit;border:1px solid #ced6cc;border-radius:9px;background:white;color:inherit;padding:8px 13px;min-width:0}button,summary{cursor:pointer}button:hover{border-color:#35836a}button.primary{color:white;background:#195b49}button:disabled{opacity:.45;cursor:default}details{padding:14px 0}li{margin-bottom:8px}#wall{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}article{border-radius:16px;background:white;padding:12px;border:1px solid #dce0d8;min-width:0}article.chosen{outline:2px solid #347864}article label{display:flex;align-items:center;gap:7px;cursor:pointer}article b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:14px}article small{margin-left:auto}input[type=checkbox]{accent-color:#195b49;width:17px;height:17px}.screen{background:#eef1ec;display:flex;align-items:center;justify-content:center;border-radius:10px;height:clamp(188px,27vh,390px);margin-top:10px;color:#62746d;position:relative}.screen img{max-width:100%;max-height:100%;cursor:crosshair}.screen span{position:absolute;pointer-events:none}article:fullscreen .screen{height:90vh}footer{padding:14px;background:#e6ebe4;border-radius:14px}#cmd{flex:1;min-width:180px}#status{margin:8px 0;color:#285b4c;overflow-wrap:anywhere}.zoom{padding:1px 7px;font-size:13px}dialog{border:0;border-radius:18px;padding:26px;max-width:min(92vw,460px)}dialog::backdrop{background:#112e2955}#pin{width:200px}@media(max-width:760px){#wall{grid-template-columns:repeat(2,1fr);gap:9px}article{padding:7px}article label{flex-wrap:wrap}article small{margin-left:0}.screen{height:210px}button{padding:8px 10px}}
-</style></head><body>
-<header><a href="/">CRADLE</a><span id="count">本机未连接 · 0 / 6</span></header>
-<h1>群控</h1>
-<section class="bar"><input id="pin" type="password" placeholder="输入本机配对码" aria-label="本机配对码" autocomplete="off"><button class="primary" id="pair">连接并扫描</button><button id="stop" disabled>断开</button><button id="all" disabled>全选</button><select id="speed" aria-label="刷新间隔"><option value="2500">每 2.5 秒刷新</option><option value="1000">每秒刷新</option><option value="5000">每 5 秒刷新</option></select></section>
-<details id="guide"><summary>首次连接 · 下载本机程序与设置手机</summary>
-<ol><li>在连接手机的电脑上用 Chrome 或 Edge 打开本页。安装 <a href="https://www.python.org/downloads/">Python 3.9 或更高版本</a>，<a download href="/cradle_bridge.py">下载本机程序 cradle_bridge.py</a>。仅连接你获准管理的设备。</li>
-<li>安卓安装 <a href="https://developer.android.com/tools/releases/platform-tools">Android Platform Tools</a>，将解压出的 platform-tools 文件夹放在程序旁边，或把 adb 加入 PATH。用数据线连接，打开 USB 调试并在手机上允许本机。</li>
-<li>iPhone 用 Windows 电脑安装 <a href="https://github.com/RayrenSX/iPhoneMirror/releases">iPhoneMirror / Mirract</a>，逐台信任并开始投屏。需要点击、滑动时配置 iOS 17.4 以上开发者模式、DDI 和 USB 触控。在「关于」连续点版本号五次，启用 <a href="https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/api/README.md">Automation API</a>，端口 17890，开启设备读取、截图和控制权限。每台仅保留一个来源。</li>
-<li>在程序目录打开终端，Windows 运行 <code>py cradle_bridge.py</code>，其他系统安卓可用 <code>python3 cradle_bridge.py</code>。在终端粘贴 iPhoneMirror 密钥，输入时不显示字符。仅安卓直接回车。将显示的配对码填入本页，允许浏览器访问本机网络。密钥请勿填进网页。</li>
-<li>设备有变动时重新扫描。截图按间隔刷新，点击画面只操作该台，勾选后可批量滑动。画面和配对码仅在本机处理。结束后关闭终端，并按需关闭 USB 调试和本地 API。</li></ol></details>
-<footer><button id="mic">语音</button><input id="cmd" placeholder="试说「第三台向上滑」" aria-label="指令"><button id="go" class="primary">预览指令</button></footer>
-<p id="status" role="status">等待连接。可用文字或语音指定设备，每次操作前都会确认。</p>
-<div class="bar" id="actions"></div>
+*{box-sizing:border-box}
+:root{--ink:#1b322d;--green:#175e4c;--line:#d5ded7;--dim:#546d65}
+body{margin:auto;background:#f5f5ef;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;max-width:1740px;padding:0 clamp(12px,3vw,60px) 24px}
+header,.row,footer,.head,.tools{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{min-height:62px;border-bottom:1px solid var(--line);padding:10px 0}
+header a.logo{font:bold 21px Georgia;letter-spacing:3px;text-decoration:none;color:var(--ink)}
+h1{font:600 21px serif;margin:0 10px;border-left:1px solid #becbc2;padding-left:17px}
+h2{font:600 23px serif;margin:0 0 14px}p{margin:8px 0}
+.push{margin-left:auto}a{color:var(--green);text-underline-offset:3px}
+button,input,select,.btn{font:inherit;border:1px solid #cbd8cf;background:#fff;color:inherit;padding:7px 12px;border-radius:8px;min-width:0;text-decoration:none}
+button,.btn,summary,.choose{cursor:pointer}
+button:hover,.btn:hover{border-color:var(--green);background:#f0f8f2}
+:focus-visible{outline:3px solid #72b4a2}
+.primary{background:var(--green);border-color:var(--green);color:white}
+.primary:hover{background:#114635}
+button:disabled{opacity:.42;cursor:default}
+#stop{color:#962e20;border-color:#e1b6ad;background:#fff8f6;font-weight:600}
+#connect{padding:14px 0}#pin{width:188px}#count,small,.tip{color:var(--dim)}
+#count:before,.lamp:before{content:"";display:inline-block;border-radius:50%;background:#a1b1a9;width:8px;height:8px;margin-right:7px}
+#count.on:before,.live .lamp:before{background:#21a16d}
+#wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+article{display:flex;flex-direction:column;min-width:0;padding:10px;background:white;border:1px solid var(--line);border-radius:14px;gap:8px}
+.head{min-height:29px;gap:6px;flex-wrap:nowrap}
+.choose{display:flex;align-items:center;gap:6px;min-width:0}
+input[type=checkbox]{margin:0;width:17px;height:17px;flex:none;accent-color:var(--green)}
+.num{font:600 18px/1.3 ui-monospace,monospace;color:var(--green)}
+.name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.head button,.tools button{padding:3px 8px;font-size:13px;white-space:nowrap}
+.head button{margin-left:auto}
+.screen{background:#eef2ed;min-height:170px;height:clamp(180px,calc((100dvh - 400px)/2),54vh);position:relative;display:flex;align-items:center;justify-content:center;border-radius:8px;overflow:hidden}
+.connected .screen{background:#14201f}
+.hint{position:absolute;color:#5e736b;text-align:center;max-width:95%;pointer-events:none}
+.connected .hint{color:#deebe6}
+.empty .hint:before{content:'';display:block;width:30px;height:52px;border:1.5px solid #98aba0;border-radius:7px;margin:0 auto 9px;background:linear-gradient(#98aba0,#98aba0) center 94%/12px 2px no-repeat}
+canvas{max-width:100%;max-height:100%;cursor:crosshair;touch-action:none}
+[hidden]{display:none!important}
+.tools{gap:6px;min-height:29px}.tools small{font-size:12px}
+article.chosen{outline:2px solid #2b8269}
+article.live{background:#fafffb}
+#wall.strip{grid-template-columns:repeat(6,minmax(0,1fr))}
+.strip .screen{height:clamp(260px,calc(100dvh - 340px),70vh)}
+.strip .tools small{width:100%}
+#wall.focus{grid-template-columns:1fr}
+.focus .screen{height:max(340px,calc(100dvh - 338px))}
+footer{padding:12px;background:#e3ebe4;border-radius:13px;margin-bottom:10px}
+#cmd{flex:1;min-width:165px}
+#status{min-height:24px;margin:0 0 8px;color:#305c4e;overflow-wrap:anywhere}
+#status.warn{color:#a03d2d}
+#actions{margin-bottom:9px}
+#actions button{padding:5px 11px}
+dialog{color:var(--ink);border:0;max-width:min(94vw,660px);border-radius:18px;padding:24px;max-height:90dvh;box-shadow:0 12px 55px #12281f24}
+dialog::backdrop{background:#0b201c72}
+ol{padding-left:22px}li{margin-bottom:9px}#desc{overflow-wrap:anywhere}
+.dialogButtons{margin-top:16px;justify-content:flex-end}
+.compare{display:flex;gap:12px;align-items:center;text-align:center}
+.compare>div{flex:1;min-width:0}
+.compare canvas,.compare video{max-width:100%;max-height:37vh;cursor:default}
+#calibration{position:relative;width:fit-content;margin:auto;line-height:0}
+#bounds{position:absolute;border:2px solid #57ebad;pointer-events:none}
+#trim{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#trim label{display:flex;align-items:center;gap:6px}
+#trim input{flex:1;width:100%;padding:0;accent-color:var(--green)}
+body.ai #connect,body.ai .setup,body.ai .tip{display:none}
+body.ai .screen{height:max(200px,calc((100dvh - 320px)/2))}
+body.ai .strip .screen,body.ai .focus .screen{height:max(340px,calc(100dvh - 245px))}
+#sendText{max-width:100%}#words{width:100%}
+@media(max-width:1150px){#wall.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.strip .tools small{width:auto}}
+@media(max-width:760px){#wall,#wall.strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.head{flex-wrap:wrap}.tools small{width:100%}article{padding:7px}header{gap:6px}.row,footer{gap:6px}.screen{height:235px}button,input,.btn{padding:7px 9px}.name{max-width:120px}#pin{width:160px}#count{font-size:12px}header a.logo{font-size:16px}h1{margin:0;padding-left:8px}dialog{padding:16px}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/">CRADLE</a><h1>群控</h1><span id="count">未连接 · 0 / 6</span>
+<button class="push setup" id="guide">使用指南</button><a class="btn setup" download href="/CradleHub-Win11.zip">下载 Windows 版</a><button id="ai" disabled>专注模式</button><button id="stop" disabled>紧急停止</button></header>
+<section id="connect" class="row"><input type="password" id="pin" autocomplete="off" placeholder="输入本机配对码" aria-label="本机配对码"><button class="primary" id="pair">连接并扫描</button><button id="windows" disabled>打开全部投屏窗口</button>
+<small>首次使用请解压 Windows 版，双击 Start.cmd</small>
+</section>
+<footer><button id="mic">语音</button><input id="cmd" aria-label="指令" placeholder="试说「第三台向上滑」或「放大第二台」"><button id="go" class="primary">预览指令</button>
+<button id="sendText">输入文字</button><label class="row"><input id="quick" type="checkbox">单机滑动免确认</label></footer>
+<div class="row" id="actions"><button id="all" disabled>全选</button><span class="row" id="buttons"></span>
+<select class="push" id="layout" aria-label="布局"><option value="">三列两行</option><option value="strip">横排六台</option></select><button id="backWall" hidden>返回六宫格</button></div>
+<p role="status" id="status">等待连接。手机画面留在电脑上，语音可能由浏览器发送给语音服务商。</p>
 <main id="wall"></main>
-<small>支持「一号向左滑」「全部向下滑」「第二台点击中心」「选中第三台」。返回和回到桌面仅限安卓。语音每次听一句，浏览器可能将音频发送给语音服务商。仅在允许时使用。画面为间隔截图，请核对后再操作。</small>
-<dialog id="confirmBox"><h3>确认操作</h3><p id="desc"></p><form method="dialog" class="bar"><button value="no" autofocus>取消</button><button value="yes" class="primary">确认执行</button></form></dialog>
+<p class="tip">先开窗，再点「实时」选择对应手机窗口。点击、拖动和滚轮只控制当前画面，批量操作请勾选机位。Esc 停止页面控制。</p>
+<dialog id="help"><h2>连接你的手机</h2>
+<ol>
+<li>在 Windows 11 x64 电脑用 Chrome 或 Edge 打开此页。下载 <a href="/CradleHub-Win11.zip" download>CradleHub-Win11.zip</a>，完整解压，双击 <b>Start.cmd</b>。按 Y 同意下载并校验便携 Python 和 <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>。也可用现有 Python 3.9+ 运行 <a href="/cradle_bridge.py" download>cradle_bridge.py</a> 并自行安装依赖。</li>
+<li><b>安卓</b> 用数据线连接，启用 USB 调试，在手机确认电脑授权。<b>iPhone</b> 安装 <a href="https://github.com/RayrenSX/iPhoneMirror/releases">iPhoneMirror / Mirract</a>，信任电脑并逐台打开投屏和 USB 触控。触控需 iOS 17.4 以上、开发者模式、DDI 和可用的控制服务。每台只保留一个来源。</li>
+<li>在 Mirract「关于」点版本号五次，启用 <a href="https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/api/README.md">Automation API</a>，端口 17890，开启读取、截图和控制权限。将密钥粘贴到黑色终端并回车，输入时不回显。仅安卓直接回车。</li>
+<li>将终端显示的 <b>Pairing code</b> 填入网页，允许本地网络访问。点「打开全部投屏窗口」。回到本页，逐台点「实时」，在浏览器里<b>只选对应的独立投屏窗口</b>，核对画面并调整绿框。不要最小化投屏窗口。重新扫描会结束共享。</li>
+<li>打开 ChatGPT 桌面端的 Skydive，授权查看和操作屏幕。试说「在群控中放大 03 号，告诉我屏幕上有什么」。本页语音按钮仅支持固定短句，不会唤起 Skydive。涉及发送、购买、删除等操作请亲自核对。</li>
+<li>页面默认确认每次触控。可选单机滑动免确认。点「紧急停止」会停止页面共享和后续操作，已发出的指令无法撤回。请另行停止 Skydive，关闭投屏窗口和本机终端。</li></ol>
+<div class="row"><button id="renumber">重新编号并扫描</button><button class="push primary" id="closeHelp">知道了</button></div></dialog>
+<dialog id="check"><h2 id="question">确认操作</h2><p id="desc"></p><div class="row dialogButtons"><button id="cancel" autofocus>取消</button><button id="yes" class="primary">确认执行</button></div></dialog>
+<dialog id="textBox"><h2>向一台手机输入文字</h2><p>先在手机上点入输入框。安卓支持英文、数字、空格和常用标点，中文可用 scrcpy 原生窗口粘贴。iPhone 可能提示允许粘贴。请勿输入密码。</p><input id="words" maxlength="180" autocomplete="off" aria-label="输入文字"><div class="row dialogButtons"><button id="noText">取消</button><button id="okText" class="primary">预览</button></div></dialog>
+<dialog id="link"><h2 id="linkTitle">核对投屏窗口</h2><div class="compare"><div><div id="ref"></div>设备截图</div><div><div id="calibration"><video muted playsinline id="source"></video><div id="bounds"></div></div>所选窗口</div></div>
+<p>确认是同一台手机。让绿框刚好包住屏幕，排除标题栏和黑边。选错窗口会控制另一台设备。</p>
+<div id="trim"></div><div class="row dialogButtons"><button id="noLink" autofocus>取消</button><button id="okLink" class="primary">绑定实时画面</button></div></dialog>
+<template id="card"><article><div class="head"><label class="choose"><input type="checkbox"><b class="num"></b><span class="name"></span></label><button class="zoom">放大</button></div>
+<div class="screen"><canvas hidden></canvas><span class="hint"></span></div>
+<div class="tools"><small class="lamp"></small><button class="open push">开窗</button><button class="bind">实时</button></div></article></template>
 <script>
-const $=id=>document.getElementById(id),wall=$('wall'),say=t=>$('status').textContent=t
-let key='',phones=[],epoch=0,pending=null,busy=false,rec=null
-const names={up:'向上滑',down:'向下滑',left:'向左滑',right:'向右滑',tap:'点击中心',back:'返回',home:'回到桌面'}
+'use strict'
+const $=id=>document.getElementById(id), wall=$('wall'), num=n=>String(n).padStart(2,'0')
+const say=(t,w=false)=>{$('status').textContent=t;$('status').classList.toggle('warn',w)}
+const actions={up:'向上滑',down:'向下滑',left:'向左滑',right:'向右滑',tap:'点击中心',back:'返回',home:'回到桌面'}
+let key='',phones=[],epoch=0,pending=null,busy=false,rec=null,link=null,focusSlot=0,controller=new AbortController()
 async function call(data){
- const r=await fetch('http://127.0.0.1:18763/',{method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(16000),headers:{'X-Cradle':key,'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const r=await fetch('http://127.0.0.1:18763/',{method:'POST',credentials:'omit',redirect:'error',
+ signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),
+ headers:{'X-Cradle':key,'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(!r.ok)throw Error(r.status===403?'配对码不正确':'设备未就绪')
  return r
 }
+const valid=p=>p.epoch===epoch
+const selected=()=>phones.filter(p=>p.box.checked)
+function select(ps){
+ phones.forEach(p=>{p.box.checked=ps.includes(p);p.card.classList.toggle('chosen',p.box.checked)})
+ $('all').textContent=phones.length&&ps.length===phones.length?'取消全选':'全选'
+}
+function focusOn(n){
+ focusSlot=n
+ wall.className=n?'focus':$('layout').value
+ $('backWall').hidden=!n
+ $('layout').hidden=!!n
+ Array.from(wall.children).forEach((card,i)=>{
+ card.hidden=!!n&&n!==i+1
+ card.querySelector('.zoom').textContent=n?'缩小':'放大'
+ })
+ if(n)select(phones.filter(p=>p.slot===n))
+}
+$('layout').onchange=()=>focusOn(0)
+$('backWall').onclick=()=>focusOn(0)
+$('all').onclick=()=>{focusOn(0);select(selected().length===phones.length?[]:phones)}
+$('ai').onclick=()=>{
+ const on=document.body.classList.toggle('ai')
+ $('ai').textContent=on?'退出专注':'专注模式'
+}
+$('guide').onclick=()=>$('help').showModal()
+$('closeHelp').onclick=()=>$('help').close()
 function render(){
  wall.replaceChildren()
- for(let i=0;i<6;i++){
- const p=phones[i],a=document.createElement('article')
- a.innerHTML='<label><input type="checkbox"><b></b><small></small><button type="button" class="zoom">放大</button></label><div class="screen"><span></span></div>'
- wall.append(a)
- const box=a.querySelector('input'),info=a.querySelector('small'),screen=a.querySelector('.screen'),hint=a.querySelector('span'),zoom=a.querySelector('button')
- a.querySelector('b').textContent='0'+(i+1)+' · '+(p?p.name:'空位')
- box.disabled=zoom.disabled=!p
- hint.textContent=p?'读取画面中':'尚未接入'
- if(!p)continue
- Object.assign(p,{box,info,screen,hint,n:i+1,epoch})
- info.textContent=p.system
- box.onchange=()=>a.classList.toggle('chosen',box.checked)
- zoom.onclick=()=>document.fullscreenElement?document.exitFullscreen():a.requestFullscreen().catch(()=>say('浏览器不支持全屏'))
- refresh(p)
+ for(let i=1;i<=6;i++){
+ const card=$('card').content.firstElementChild.cloneNode(true),get=s=>card.querySelector(s)
+ const p=phones.find(p=>p.slot===i),box=get('input'),zoom=get('.zoom'),open=get('.open'),bind=get('.bind'),hint=get('.hint')
+ wall.append(card)
+ get('.num').textContent=num(i)
+ get('.name').textContent=p?p.name:'空位'
+ box.setAttribute('aria-label','选择'+num(i)+'号')
+ box.disabled=zoom.disabled=open.disabled=bind.disabled=!p
+ hint.textContent=p?'正在读取…':'尚未接入'
+ if(!p){card.classList.add('empty');get('.lamp').textContent='离线';continue}
+ card.classList.add('connected')
+ Object.assign(p,{card,box,open,bind,hint,canvas:get('canvas'),lamp:get('.lamp'),epoch,revision:0})
+ p.canvas.setAttribute('aria-label',num(i)+'号手机画面')
+ p.lamp.textContent=p.system
+ box.onchange=()=>select(selected())
+ zoom.onclick=()=>focusOn(focusSlot?0:i)
+ open.onclick=()=>openWindow(p)
+ bind.onclick=()=>p.live?unlink(p):share(p)
+ pointer(p)
+ poll(p)
+ }
+ focusOn(0);select([])
+}
+async function openWindow(p){
+ if(!valid(p))return
+ if(p.preview===false)return say('请安装 scrcpy 后重启本机程序，或手动打开对应投屏窗口。',true)
+ p.open.disabled=true
+ try{await call({op:'preview',id:p.id});if(valid(p))say(num(p.slot)+' 号已请求开窗。请点「实时」选择对应窗口。');return true}
+ catch{if(valid(p))say(num(p.slot)+' 号开窗失败。检查本机程序，也可手动打开投屏再选「实时」。',true);return false}
+ finally{p.open.disabled=false}
+}
+$('windows').onclick=async()=>{
+ const t=epoch
+ $('windows').disabled=true
+ let n=0
+ for(const p of phones){if(t!==epoch)return;if(await openWindow(p))n++}
+ if(t===epoch){$('windows').disabled=false;say('已请求 '+n+' / '+phones.length+' 路投屏，请回到网页逐台点「实时」选择窗口。',n<phones.length)}
+}
+async function snapshot(p){
+ const r=await call({op:'frame',id:p.id}),img=await createImageBitmap(await r.blob())
+ return {img,size:[img.width,img.height,Number(r.headers.get('X-Version'))]}
+}
+function paint(c,img,x=0,y=0,w=img.width,h=img.height){
+ const k=Math.min(1,1280/Math.max(w,h)),cw=Math.round(w*k),ch=Math.round(h*k)
+ if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
+ c.getContext('2d',{alpha:false}).drawImage(img,x,y,w,h,0,0,cw,ch)
+ c.hidden=false
+}
+async function poll(p){
+ if(!valid(p))return
+ if(!document.hidden&&!pending&&!busy&&!p.drag&&!p.reading&&!p.card.hidden&&(!p.live||Date.now()-p.time>7500)){
+ p.reading=true
+ const rev=p.revision
+ try{
+ const {img,size}=await snapshot(p)
+ try{
+ if(!valid(p)||rev!==p.revision||pending||p.drag||busy)return
+ if(p.live&&String(size)!==String(p.size)){unlink(p,'屏幕方向或触控区域已变，请重新绑定实时窗口。');return}
+ p.size=size;p.time=Date.now()
+ if(!p.live){paint(p.canvas,img);p.hint.textContent='';p.lamp.textContent=p.system+' · 截图'}
+ }finally{img.close()}
+ }catch{
+ if(valid(p)&&rev===p.revision){
+ if(p.live)unlink(p,'触控来源已断开，已停止该路画面。')
+ p.size=null;p.canvas.hidden=true;p.hint.textContent='检查连接或投屏权限';p.lamp.textContent=p.system+' · 离线'
+ }
+ }finally{p.reading=false}
+ }
+ if(valid(p))p.timer=setTimeout(()=>poll(p),p.live?1200:2400)
+}
+function stopStream(stream){stream?.getTracks().forEach(track=>track.stop())}
+function unlink(p,message){
+ if(!p.live)return
+ const live=p.live
+ p.live=null;p.revision++;p.size=null;p.canvas.hidden=true;p.hint.textContent='恢复截图中…'
+ p.bind.textContent='实时';p.card.classList.remove('live');p.lamp.textContent=p.system
+ stopStream(live.stream);live.video.srcObject=null
+ if(message)say(num(p.slot)+' 号 '+message,true)
+}
+function frameLoop(p,live){
+ const v=live.video
+ let last=performance.now(),frames=0
+ function draw(now){
+ if(!valid(p)||p.live!==live)return
+ if(v.videoWidth!==live.width||v.videoHeight!==live.height){unlink(p,'窗口尺寸改变，请重新绑定。');return}
+ if(!document.hidden&&!p.card.hidden){
+ paint(p.canvas,v,...live.rect)
+ frames++
+ if(now-last>=1000){p.lamp.textContent=p.system+' · '+Math.round(frames*1000/(now-last))+' fps';frames=0;last=now}
+ }
+ v.requestVideoFrameCallback(draw)
+ }
+ draw(last)
+}
+const sides=['左','上','右','下']
+sides.forEach((s,i)=>{
+ const l=document.createElement('label')
+ l.textContent=s
+ const input=document.createElement('input')
+ input.type='range';input.max=45;input.step=.1;input.id='trim'+i;input.oninput=crop
+ l.append(input);$('trim').append(l)
+})
+function crop(){
+ const [l,t,r,b]=sides.map((_,i)=>Number($('trim'+i).value)/100)
+ Object.assign($('bounds').style,{left:l*100+'%',top:t*100+'%',right:r*100+'%',bottom:b*100+'%'})
+ const {width:w,height:h}=link
+ return [w*l,h*t,w*(1-l-r),h*(1-t-b)]
+}
+function cancelLink(){
+ if(link){stopStream(link.stream);link=null}
+ $('source').srcObject=null;$('ref').replaceChildren();$('link').close()
+}
+async function share(p){
+ if(link||busy||pending)return
+ if(!navigator.mediaDevices?.getDisplayMedia||!HTMLVideoElement.prototype.requestVideoFrameCallback)return say('请使用新版桌面 Chrome 或 Edge。',true)
+ const session={p};link=session; say('请在窗口列表里找到 '+num(p.slot)+' 号对应的投屏，勿选整块屏幕。')
+ try{
+ const stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'window',frameRate:{ideal:30,max:30}},audio:false,selfBrowserSurface:'exclude',monitorTypeSurfaces:'exclude',surfaceSwitching:'exclude'})
+ if(!valid(p)||link!==session){stopStream(stream);return}
+ session.stream=stream
+ const track=stream.getVideoTracks()[0]
+ if(track.getSettings().displaySurface!=='window')throw Error('仅允许共享独立投屏窗口。')
+ const title=track.label.match(/CRADLE (\d\d)\b/i)
+ if(title&&Number(title[1])!==p.slot)throw Error('窗口编号与机位不一致。')
+ track.onended=()=>{if(p.live===session)unlink(p,'共享已结束。');else if(link===session)cancelLink()}
+ track.onmute=()=>{if(p.live===session)unlink(p,'窗口暂停，请保持投屏窗口可见。')}
+ const v=$('source')
+ v.srcObject=stream
+ await v.play()
+ if(link!==session)return
+ const {img,size}=await snapshot(p)
+ if(link!==session){img.close();return}
+ const c=document.createElement('canvas');paint(c,img);img.close();$('ref').replaceChildren(c)
+ const w=v.videoWidth,h=v.videoHeight
+ if(!w||!h)throw Error('未读取到投屏窗口。')
+ Object.assign(session,{width:w,height:h,size})
+ const ratio=(size[0]/size[1])/(w/h)
+ const x=Math.max(0,(1-ratio)*50),y=Math.max(0,(1-1/ratio)*50)
+ ;[x,y,x,y].forEach((v,i)=>$('trim'+i).value=v)
+ crop()
+ $('linkTitle').textContent='核对 '+num(p.slot)+' 号 · '+p.name
+ $('link').showModal()
+ }catch(e){
+ if(link===session){cancelLink();say(e.name==='Error'?e.message:'未能绑定，请只选择手机投屏窗口，并检查设备截图是否正常。',true)}
  }
 }
-async function refresh(p){
- if(epoch!==p.epoch)return
- if(!document.hidden&&!pending&&!busy){
- try{
- const r=await call({op:'frame',id:p.id}),url=URL.createObjectURL(await r.blob()),img=new Image()
- img.src=url
- try{await img.decode()}finally{URL.revokeObjectURL(url)}
- if(epoch===p.epoch&&!pending&&!busy){
- p.size=[img.naturalWidth,img.naturalHeight,Number(r.headers.get('X-Version'))]
- p.time=Date.now()
- img.alt=p.n+'号画面'
- img.onclick=e=>{const b=img.getBoundingClientRect();preview([p],'tap',[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height])}
+$('noLink').onclick=cancelLink
+$('link').oncancel=cancelLink
+$('okLink').onclick=async()=>{
+ const live=link
+ if(!live)return
+ const {p,stream,size}=live,rect=crop()
+ if(Math.abs(rect[2]/rect[3]*size[1]/size[0]-1)>.08)return say('绿框比例与手机不匹配，请调整。',true),$('linkTitle').textContent='请调整绿框，保持与左图相同的比例'
+ const v=document.createElement('video')
+ v.muted=true;v.playsInline=true;v.srcObject=stream
+ try{await v.play()}catch{if(link===live)cancelLink();return}
+ if(live!==link)return
+ link=null;cancelLink()
+ if(!stream.active||v.videoWidth!==live.width||v.videoHeight!==live.height){stopStream(stream);return say('窗口已变化，请重新绑定。',true)}
+ p.live=Object.assign(live,{video:v,rect})
+ p.size=size;p.time=Date.now();p.revision++
+ p.bind.textContent='停播';p.card.classList.add('live');p.lamp.textContent=p.system+' · 实时'
  p.hint.textContent=''
- p.screen.replaceChildren(p.hint,img)
+ frameLoop(p,live)
+ say(num(p.slot)+' 号已绑定，可点击、拖动或滚动。')
+}
+function pointer(p){
+ const c=p.canvas
+ function xy(e){
+ const r=c.getBoundingClientRect(),clamp=x=>Math.max(0,Math.min(1,x))
+ return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)]
  }
- }catch{p.size=null;p.screen.replaceChildren(p.hint);p.hint.textContent='请检查连接或投屏'}
+ c.onpointerdown=e=>{
+ if(e.button!==0||!e.isPrimary||busy||pending)return
+ c.setPointerCapture(e.pointerId)
+ p.drag={point:xy(e),x:e.clientX,y:e.clientY,time:performance.now(),id:e.pointerId}
  }
- if(epoch===p.epoch)setTimeout(()=>refresh(p),Number($('speed').value))
+ c.onlostpointercapture=c.onpointercancel=()=>p.drag=null
+ c.onpointerup=e=>{
+ const d=p.drag
+ if(!d||d.id!==e.pointerId)return
+ p.drag=null
+ if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)preview([p],'tap',{point:d.point})
+ else preview([p],'drag',{point:d.point,end:xy(e),ms:Math.round(performance.now()-d.time)})
+ }
+ c.onwheel=e=>{
+ if(e.ctrlKey||!e.deltaY)return
+ e.preventDefault()
+ if(Date.now()-(p.lastWheel||0)<550)return
+ p.lastWheel=Date.now();preview([p],e.deltaY>0?'up':'down')
+ }
 }
-function reset(){
- epoch++;key='';phones=[];pending=null;rec?.abort();$('confirmBox').close();$('stop').disabled=$('all').disabled=true
- $('count').textContent='本机未连接 · 0 / 6';render()
+const ready=p=>valid(p)&&p.size&&Date.now()-p.time<15000&&(!p.live||p.live.stream.active)
+function preview(ps,action,extra={}){
+ if(busy||pending||link)return
+ if(!ps.length)return say('请先连接并选中设备。',true)
+ if(['home','back'].includes(action)&&ps.some(p=>p.system!=='Android'))return say('返回和回到桌面仅限安卓。',true)
+ if(ps.some(p=>!ready(p)))return say('画面未就绪或已过期，请返回六宫格等待刷新。',true)
+ const job={ps,action,extra,epoch,revisions:ps.map(p=>p.revision)}
+ if(ps.length===1&&$('quick').checked&&['up','down','left','right'].includes(action))return execute(job)
+ pending=job
+ const pos=q=>q.map(v=>Math.round(v*100)+'%').join(' / ')
+ const title=action==='text'?'输入「'+extra.text+'」':action==='drag'?'从 '+pos(extra.point)+' 拖到 '+pos(extra.end):extra.point?'点击 '+pos(extra.point):actions[action]
+ $('desc').textContent=ps.map(p=>num(p.slot)+' 号 '+p.name).join('、')+' · '+title
+ $('check').showModal()
 }
-$('stop').onclick=()=>{reset();$('pin').value='';say('已断开，关闭终端可停止本机程序。')}
-$('pair').onclick=async()=>{
- const k=$('pin').value.trim()||key
- if(!k){$('guide').open=true;return say('请先启动本机程序并输入配对码')}
- reset();key=k;$('pin').value='';const t=epoch
- $('stop').disabled=false;say('正在读取本机设备…')
- try{
- const data=await (await call({op:'scan'})).json()
- if(t!==epoch)return
- phones=data.phones;$('all').disabled=!phones.length
- $('count').textContent='已配对 · '+phones.length+' / 6'
- render();say(data.notes.join(' · ')||(phones.length?'勾选设备或直接说出编号。':'未发现设备，请检查数据线和授权，再重新扫描。'))
- }catch(e){if(t===epoch){reset();$('guide').open=true;say(e.message==='配对码不正确'?e.message:'无法连接，请检查本机程序和浏览器本地网络权限。')}}
-}
-function select(ps){phones.forEach(p=>{p.box.checked=ps.includes(p);p.box.onchange()})}
-const selected=()=>phones.filter(p=>p.box.checked)
-$('all').onclick=()=>select(selected().length===phones.length?[]:phones)
-function preview(ps,action,point){
- if(busy||pending)return
- if(!ps.length)return say('请先连接并选中设备')
- if(['home','back'].includes(action)&&ps.some(p=>p.system!=='Android'))return say('此操作只支持安卓，请单独选择安卓设备。')
- if(ps.some(p=>!p.size||Date.now()-p.time>15000))return say('画面未就绪或已过期，请等待刷新。')
- pending={ps,action,point:point||[.5,.5],epoch}
- $('desc').textContent=ps.map(p=>p.n+'号 '+p.name).join('、')+' · '+(point?'点击位置 '+point.map(v=>Math.round(v*100)+'%').join(' / '):names[action])
- $('confirmBox').returnValue='no';$('confirmBox').showModal()
-}
-$('confirmBox').onclose=async()=>{
- const job=pending;pending=null
- if(!job||$('confirmBox').returnValue!=='yes')return
- if(job.ps.some(p=>!p.size||Date.now()-p.time>15000))return say('画面已过期，请重新选择。')
- busy=true;say('正在发送…')
+async function execute(job){
+ if(job.epoch!==epoch||busy)return
+ if(job.ps.some((p,i)=>!ready(p)||p.revision!==job.revisions[i]))return say('画面已变化或过期，请重新操作。',true)
+ busy=true
+ const start=performance.now();say('正在发送…')
  const result=await Promise.all(job.ps.map(async p=>{
- try{await call({op:'input',id:p.id,size:p.size,action:job.action,point:job.point});return p.n+'号已发送'}
- catch{return p.n+'号未确认，请核对手机和触控权限'}
+ try{
+ await call({op:'input',id:p.id,size:p.size,action:job.action,point:[.5,.5],...job.extra})
+ return num(p.slot)+' 号已发送'
+ }catch{return num(p.slot)+' 号未确认，请核对手机和控制权限'}
  }))
- busy=false;if(job.epoch===epoch)say(result.join(' · '))
+ if(job.epoch!==epoch)return
+ busy=false
+ say(result.join(' · ')+' · 接口耗时 '+Math.round(performance.now()-start)+' ms',result.some(t=>t.includes('未确认')))
+ for(const p of job.ps)if(!p.live&&!p.reading){clearTimeout(p.timer);p.timer=setTimeout(()=>poll(p),300)}
 }
-for(const [k,v] of Object.entries(names)){const b=document.createElement('button');b.textContent=v;b.onclick=()=>preview(selected(),k);$('actions').append(b)}
+$('yes').onclick=()=>{const job=pending;pending=null;$('check').close();if(job)execute(job)}
+$('cancel').onclick=$('check').oncancel=()=>{pending=null;$('check').close()}
+$('sendText').onclick=()=>{
+ if(selected().length!==1)return say('请只勾选一台手机。',true)
+ $('words').value='';$('textBox').showModal()
+}
+$('noText').onclick=()=>$('textBox').close()
+$('okText').onclick=()=>{
+ const text=$('words').value,ps=selected()
+ if(!text)return
+ if(ps[0].system==='Android'&&!/^[a-zA-Z0-9 ._@+,-]+$/.test(text))return alert('安卓仅支持英文、数字、空格和 . _ @ + , -')
+ $('textBox').close();$('words').value='';preview(ps,'text',{text})
+}
+for(const [k,v] of Object.entries(actions)){
+ const b=document.createElement('button');b.textContent=v;b.onclick=()=>preview(selected(),k);$('buttons').append(b)
+}
 function parse(){
- let s=$('cmd').value.replace(/[，。！？、\s,.]/g,'').replace(/[一二三四五六]/g,c=>'一二三四五六'.indexOf(c)+1).replace(/兩|两/g,'2')
- const m=s.match(/^(选中|選中)?(全部|所有手机|第?([1-6])(?:台|号|號)(?:手机)?)?(.*)$/)
- const ps=m[3]?phones.filter(p=>p.n===Number(m[3])):m[2]?phones:selected()
- if(m[1]&&m[2]&&!m[4]&&ps.length){select(ps);return say('已选中 '+ps.map(p=>p.n+'号').join('、'))}
- const k=Object.keys(names).find(k=>names[k]===m[4].replace(/滑动$/,'滑').replace(/^([上下左右])滑$/,'向$1滑').replace(/^回到主屏幕$/,'回到桌面'))
- if(!k||m[1])return say('未识别，请试「第三台向上滑」或「全部点击中心」')
+ let s=$('cmd').value.replace(/[，。！？、\s,.]/g,'').replace(/[一二三四五六]/g,c=>'一二三四五六'.indexOf(c)+1).replace(/兩|两/g,'2').replaceAll('號','号').replaceAll('臺','台').replace('選中','选中').replace('點擊','点击')
+ if(s==='紧急停止'||s==='停止控制')return stopAll()
+ if(['返回6宫格','返回6宮格','返回总览','缩小'].includes(s))return focusOn(0)
+ const m=s.match(/^(选中|放大)?(全部|所有手机|第?0?([1-6])(?:台|号)(?:手机)?)?(.*)$/)
+ const ps=m[3]?phones.filter(p=>p.slot===Number(m[3])):m[2]?phones:selected()
+ if(m[1]&&m[2]&&!m[4]&&ps.length){
+ if(m[1]==='放大'&&ps.length!==1)return say('只能放大一台。',true)
+ focusOn(m[1]==='放大'?ps[0].slot:0);select(ps);return say('已选中 '+ps.map(p=>num(p.slot)+' 号').join('、'))
+ }
+ const k=Object.keys(actions).find(k=>actions[k]===m[4].replace(/滑动$/,'滑').replace(/^([上下左右])滑$/,'向$1滑').replace(/^回到主屏幕$/,'回到桌面'))
+ if(!k||m[1])return say('请试「第三台向上滑」「全部向下滑」「放大第二台」。',true)
  preview(ps,k)
 }
-$('go').onclick=parse;$('cmd').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)parse()}
+$('go').onclick=parse
+$('cmd').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)parse()}
 $('mic').onclick=()=>{
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!Speech)return say('当前浏览器不支持语音，请用文字指令或系统听写。')
+ if(!Speech)return say('当前浏览器不支持语音，请用系统听写或 Skydive。',true)
  if(rec){rec.abort();return}
- const t=epoch;rec=new Speech();rec.lang='zh-CN';rec.continuous=false;rec.interimResults=false
- rec.onresult=e=>{if(t===epoch){$('cmd').value=e.results[0][0].transcript;parse()}}
- rec.onerror=e=>{if(t===epoch)say('语音未完成，请检查麦克风或使用文字指令。')}
- rec.onend=()=>{rec=null;$('mic').textContent='语音'}
- try{rec.start();$('mic').textContent='停止聆听'}catch{rec=null;say('语音启动失败，请使用文字。')}
+ const t=epoch,r=new Speech();rec=r;r.lang='zh-CN';r.continuous=false;r.interimResults=false
+ r.onresult=e=>{if(t===epoch&&r===rec){$('cmd').value=e.results[0][0].transcript;parse()}}
+ r.onerror=()=>{if(t===epoch)say('语音未完成，请检查麦克风或改用文字。',true)}
+ r.onend=()=>{if(rec===r){rec=null;$('mic').textContent='语音'}}
+ try{r.start();$('mic').textContent='停止聆听'}catch{rec=null;say('语音启动失败，请使用文字。',true)}
 }
+function stopAll(){
+ epoch++;controller.abort();controller=new AbortController()
+ busy=false;key='';pending=null;rec?.abort();rec=null;$('mic').textContent='语音'
+ cancelLink();document.querySelectorAll('dialog[open]').forEach(d=>d.close())
+ phones.forEach(p=>{clearTimeout(p.timer);unlink(p)})
+ phones=[];$('pin').value=$('words').value=$('cmd').value=$('desc').textContent=''
+ $('ai').disabled=$('stop').disabled=$('windows').disabled=$('all').disabled=true
+ $('quick').checked=false;$('count').textContent='未连接 · 0 / 6';$('count').classList.remove('on')
+ document.body.classList.remove('ai');$('ai').textContent='专注模式';$('pair').textContent='连接并扫描'
+ render();say('页面控制与共享已停止。请另外停止 Skydive，关闭投屏窗口和本机终端。')
+}
+$('stop').onclick=stopAll
+window.addEventListener('pagehide',stopAll)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&key){e.preventDefault();stopAll()}},true)
+async function scan(reset=false){
+ const k=$('pin').value.trim()||key
+ if(!k){$('help').showModal();return say('请先启动本机程序并输入配对码。')}
+ if(phones.length&&!confirm('重新扫描将停止当前实时画面。'+(reset?'将按本次连接顺序重排机位。':'')+'继续吗？'))return
+ stopAll();key=k;const t=epoch
+ $('stop').disabled=false;say('正在读取本机设备…')
+ try{
+ const data=await (await call({op:'scan',reset})).json()
+ if(t!==epoch)return
+ phones=data.phones.map((p,i)=>({...p,slot:p.slot||i+1}))
+ $('all').disabled=!phones.length;$('windows').disabled=!phones.length||data.version!==2
+ $('count').textContent='已配对 · '+phones.length+' / 6';$('count').classList.add('on')
+ $('ai').disabled=!phones.length;$('pair').textContent='重新扫描'
+ render()
+ say(data.version!==2?'请更新 Windows 本机程序以使用开窗和拖动功能。':data.notes.join(' · ')||(phones.length?'画面默认按截图刷新。请先开窗，再点「实时」绑定每台手机。':'未发现手机，请检查数据线和授权，再重新扫描。'))
+ }catch(e){if(t===epoch){stopAll();say(e.message==='配对码不正确'?e.message:'无法连接，请检查本机程序和浏览器本地网络权限。',true)}}
+}
+$('pair').onclick=()=>scan()
+$('pin').onkeydown=e=>{if(e.key==='Enter')scan()}
+$('renumber').onclick=()=>{$('help').close();scan(true)}
 render()
 </script></body></html>
