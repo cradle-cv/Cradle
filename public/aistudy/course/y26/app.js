@@ -1,11 +1,11 @@
-import pages from './content.js'
+import pages from './content.js?v=letters19'
 const $=id=>document.getElementById(id)
 const stage=$('stage'), panel=$('panel'), total=pages.length
-const part=n=>n===1?'年度回望':n<5?'人类与科学':n<9?'技术与生活':n<14?'创作与探索':n<18?'手艺与职业':'写给自己'
+const part=n=>n===1?'年度回望':n<5?'人类与科学':n<9?'技术与生活':n<14?'创作与探索':n<18?'手艺、生活与职业':'写给自己'
 const pad=n=>String(n).padStart(2,'0')
 const title=n=>pages[n-1].title
 const fromHash=()=>Math.max(1,Math.min(total,Number(location.hash.slice(1))|0))
-let current=0, interval, startTouch, audio
+let current=0, startTouch, audio
 const cache=new Map()
 function element(tag,text,cls){
  const node=document.createElement(tag)
@@ -28,9 +28,9 @@ const topics={
  8:[['送给室友','记得他总在熄灯前看几页书。试着描述一盏不会打扰别人的灯。'],['送给家人','找一件能让人想起某次旅行的小东西。你会用什么关键词？']],
  11:[['想听老街的声音','路线灵感　从小巷里的早餐店出发，收集叫卖声和锅铲声，再走到江边听风。'],['想拍一场日落','路线灵感　先找一个能看见桥的地方，再沿赣江慢走，等第一盏路灯亮起。']],
  12:[['英语','What was your favorite food growing up?'],['日语','子どもの頃、どんな食べ物が一番好きでしたか？'],['法语','Quel était votre plat préféré quand vous étiez enfant ?']],
- 13:[['找旋臂','从明亮的中心往外看，能不能沿着蓝色星带，用手指画出一条弧线？'],['找颜色','中心偏金黄，外侧偏蓝。记下最先注意到的两种颜色，和同桌比较。']],
- 14:[['手上的功夫','折一张餐巾，调一次焦，或者给自行车补胎。把熟练的动作放慢一次。'],['和人打交道','把一道熟悉的家乡菜，介绍给从没听过它的人。']],
- 17:[['旅行策划','和一位导游走一段老街，做一份从清晨到午后的步行地图。'],['影像与设计','和摄影师选同一个街角，拍三种光线，排成一页小型摄影展。'],['商贸与服务','和店主聊一件商品的来历，做一段 30 秒的故事介绍。'],['技术与开发','请同学试用你做的街区导览页，根据他们第一次点击的位置调整布局。']]
+ 14:[['烘焙','从给家人做一个生日蛋糕开始。'],['木工','先量一量床头的空隙，给自己做一只刚好放得下的小书架。'],['陶艺','捏一个杯子，给手指留一个握着舒服的把手。']],
+ 15:[['想吃干的','番茄鸡蛋炒饭。番茄切小块，炒到收汁，拌进米饭和炒蛋。'],['想喝热汤','番茄蛋花泡饭。把米饭盛在碗里，浇上一勺热腾腾的番茄蛋花汤。'],['想吃焦脆的','把米饭和鸡蛋拌匀，煎成两面金黄的小饼，配一碟切好的番茄。']],
+ 17:[['乐队摄影师','先看彩排时灯光怎么变，再跟拍一首歌。第三天，挑三张照片给乐队做一张海报。'],['咖啡师','先尝两种豆子，再练一次手冲。第三天，给朋友做一杯合他口味的咖啡。'],['游戏音效师','先听游戏里的脚步声，再去录几种路面。第三天，给一个走进雨巷的镜头配音。']]
 }
 function options(box,items){
  const row=element('div',null,'buttons');box.append(row)
@@ -44,16 +44,19 @@ function options(box,items){
   btn.setAttribute('aria-pressed','false');row.append(btn)
  }
 }
-function zoom(fig,box,n){
- const img=fig.querySelector('img'),btn=action('放大细节',()=>toggle(.65,.35))
- function toggle(x,y){
-  const big=fig.classList.toggle('zoomed')
-  img.style.transformOrigin=x*100+'% '+y*100+'%'
-  btn.textContent=big?'回到全图':'放大细节'
+const pictures={13:'city',15:'kitchen',16:'ref',18:'20',19:'19'}
+const picture=n=>'y26/'+(pictures[n]||n)+'.webp'
+function views(fig,box,n){
+ const img=fig.querySelector('img'),group=element('div',null,'buttons')
+ const items=n===13?[['桥下街景','city',pages[12].alt],['飞越海岛','island','《GTA VI》中的水上飞机和跨海大桥']]:[['找到摄像机','ref',pages[15].alt],['看裁判视角','field','世界杯墨西哥对南非，主裁判摄像机拍下的比赛画面']]
+ for(const [idx,[label,src,alt]] of items.entries()){
+  const btn=action(label,()=>{
+   img.src='y26/'+src+'.webp';img.alt=alt
+   for(const b of group.children)b.setAttribute('aria-pressed',String(b===btn))
+  })
+  btn.setAttribute('aria-pressed',String(!idx));group.append(btn)
  }
- fig.classList.add('zoomable')
- fig.onclick=e=>{const r=fig.getBoundingClientRect();toggle((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)}
- const row=element('div',null,'buttons');row.append(btn);box.append(row)
+ box.append(group)
 }
 function race(box){
  const value=element('output',null,'big'), info=element('p'),range=element('input',null,'range')
@@ -100,7 +103,7 @@ function album(box){
  function draw(list){
   grid.replaceChildren()
   for(const [id,date] of list){
-   const fig=element('div'),img=element('img');img.src='y26/'+id+'.webp';img.alt=pages[id-1].alt
+   const fig=element('div'),img=element('img');img.src='y26/'+id+'.webp';img.alt=pages[id===20?17:id-1].alt
    fig.append(img,element('span',date));grid.append(fig)
   }
  }
@@ -108,40 +111,25 @@ function album(box){
  row.append(action('按日期整理照片',()=>draw([...pics].sort((a,b)=>a[1].localeCompare(b[1])))),action('还原',()=>draw(pics)))
  box.append(grid,row,element('p','本地模拟演示，只整理这三张课堂照片。','fine'))
 }
-function hotel(box){
- const row=element('div',null,'buttons'), count=action('开始排练 60 秒',()=>{
-  if(interval){clearInterval(interval);interval=null;count.textContent='重新排练 60 秒';return}
-  const end=Date.now()+60000
-  count.textContent='停止计时 · 60 秒'
-  interval=setInterval(()=>{const s=Math.ceil((end-Date.now())/1000);if(s>0){count.textContent='停止计时 · '+s+' 秒';return}clearInterval(interval);interval=null;count.textContent='再来 60 秒';msg.textContent='现在，请客人说说最喜欢的那个细节。'},250)
- })
- count.id='timer'
- const prefs=['“我想寄一张有当地风景的明信片。”','“我最喜欢热闹的小吃店。”','“想在江边拍一张有纪念意义的照片。”']
- let i=0
- row.append(action('听听客人的心愿',()=>{msg.textContent=prefs[i++%prefs.length]}),count)
- box.append(row);const msg=feedback(box)
-}
-function discuss(box){
- const selector=element('select')
- selector.setAttribute('aria-label','选择一个讨论主题')
- for(let i=1;i<=16;i++)selector.add(new Option(pad(i)+'　'+pages[i].topic.split('　').at(-1),String(i)))
- const prompt=element('h2',null,'prompt'),tip=element('p')
- const change=()=>{const x=pages[selector.value];prompt.textContent=x.question;tip.textContent=x.tryit;tip.hidden=true;more.textContent='找点灵感'}
- const row=element('div',null,'buttons')
- const more=action('找点灵感',()=>{tip.hidden=!tip.hidden;more.textContent=tip.hidden?'找点灵感':'收起灵感'})
- row.append(selector,action('随机抽一题',()=>{selector.selectedIndex=(selector.selectedIndex+1+Math.floor(Math.random()*15))%16;change()},'solid'),more)
- selector.onchange=change;change();box.append(row,prompt,tip)
-}
-function write(box){
- const field=element('textarea'),group=element('div',null,'buttons')
- field.placeholder='那天，我看见……\n今天再看，我想起……'
- field.setAttribute('aria-label','我的年度回顾');field.rows=3;field.maxLength=1200
- const save=action('保存到本机',()=>{
-  const url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}))
-  const a=element('a');a.download='我的2026.txt';a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)
- })
- save.disabled=true;field.oninput=()=>save.disabled=!field.value.trim()
- group.append(save);box.append(field,group,element('p','文字只留在本页，刷新或关闭前请自行保存。','fine'))
+const letters=new Map()
+function write(box,n){
+ const year=n===18?2026:2027,field=element('textarea'),group=element('div',null,'buttons')
+ field.placeholder=n===18?'那天，你第一次……':'亲爱的你，明年这个时候……'
+ field.setAttribute('aria-label','写给 '+year+' 年的自己');field.rows=3;field.maxLength=3000
+ letters.set(year,field)
+ function save(years){
+  const text=years.map(y=>'写给 '+y+' 年的自己\n\n'+letters.get(y).value.trim()).join('\n\n\n')
+  const url=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}))
+  const a=element('a');a.download=years.length===2?'写给自己的两封信.txt':'写给'+year+'年的自己.txt';a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)
+ }
+ const single=action('保存这封信',()=>save([year]))
+ const both=action('两封一起保存',()=>save([2026,2027]))
+ function sync(){
+  single.disabled=!field.value.trim()
+  both.hidden=![2026,2027].every(y=>letters.get(y)?.value.trim())
+ }
+ field.oninput=sync;box.syncLetters=sync;sync()
+ group.append(single,both);box.append(field,group,element('p','文字不会上传。刷新或关闭前，请保存到本机。','fine'))
 }
 function make(n){
  const page=pages[n-1],{topic,title,alt,desc,question}=page
@@ -149,8 +137,8 @@ function make(n){
  article.append(box)
  const fig=element('figure')
  if(alt){
-  const img=element('img');img.alt=alt;img.src='y26/'+n+'.webp'
-  if([7,8,15,16,20].includes(n))fig.className='trim'
+  const img=element('img');img.alt=alt;img.src=picture(n)
+  if([7,8,18].includes(n))fig.className='trim'
   fig.append(img);article.append(fig)
  }
  if(n===1){
@@ -165,36 +153,33 @@ function make(n){
  box.append(element('div',topic,'meta'),element('h1',title))
  if(n===2){const distance=element('strong','40.7','big');distance.append(element('em',' 万公里'));box.append(distance)}
  box.append(element('p',desc))
- if(n===18){discuss(box);return article}
  if(n===5)race(box)
  if(n===10)album(box)
  if(n===12)box.append(element('p','“小时候，你最喜欢吃什么？”','fine'))
- if(n===13||n===16)zoom(fig,box,n)
+ if(n===13||n===16)views(fig,box,n)
  if(n===9)music(box)
  if(topics[n])options(box,topics[n])
- if(n===15)hotel(box)
  box.append(element('p',question,'ask'))
  if(n>1&&n<18){const d=element('details'),sum=element('summary','试试这个想法');d.append(sum,element('p',page.tryit));box.append(d);d.ontoggle=()=>{if(d.open&&d.isConnected)d.scrollIntoView({block:'nearest'})}}
- if(n===19)write(box)
- else if(n===20)box.append(element('p',page.tryit,'fine'))
+ if(n>=18)write(box,n)
+ if(n===19)box.append(element('p',page.tryit,'blessing'))
  return article
 }
 function go(n,update=true){
  if(n===current||n<1||n>total)return
  if(panel.open)panel.close()
- if(interval){clearInterval(interval);interval=null;$('timer').textContent='重新排练 60 秒'}
  stopAudio();current=n
  if(!cache.has(n))cache.set(n,make(n))
- stage.className=[1,3,6,9,13,14,16,20].includes(n)?'dark':''
- stage.replaceChildren(cache.get(n));stage.scrollTop=0
+ stage.className=[1,3,6,9,13,14,16,18].includes(n)?'dark':''
+ stage.replaceChildren(cache.get(n));stage.scrollTop=0;stage.querySelector(".copy").syncLetters?.()
  $('prev').disabled=n===1
  $('count').textContent=pad(n)+' / '+total
- $('next').textContent=n===total?'回到开场':'下一幕　→'
- $('next').setAttribute('aria-label',n===total?'回到开场':'下一幕')
+ $('next').textContent=n===total?'回到开场':n===18?'写给 2027　→':'下一幕　→'
+ $('next').setAttribute('aria-label',n===total?'回到开场':n===18?'写给 2027':'下一幕')
  $('section').textContent=part(n)
  Array.from($('track').children).forEach((b,i)=>{b.classList.toggle('seen',i<n-1);b.setAttribute('aria-current',String(i===n-1))})
  if(update)history.replaceState(null,'','#'+n)
- if(pages[n]?.alt){const img=new Image();img.src='y26/'+(n+1)+'.webp'}
+ if(pages[n]?.alt){const img=new Image();img.src=picture(n+1)}
 }
 function openPanel(name){
  const inside=$('inside');inside.replaceChildren();$('paneltitle').textContent=name

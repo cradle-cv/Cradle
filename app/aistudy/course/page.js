@@ -458,7 +458,7 @@ const HTML = String.raw`
       <div class="kick">信息技术基础 · 互动课堂 · 2026 秋</div>
       <h1>从一块芯片<span class="l2">到一个 AI 时代</span></h1>
       <p class="lede">从电脑里面的零件，讲到正在改变每个行业的 AI，再到网络是怎么通的、电脑是怎么管的。每个知识点都配了能动手的实验和小游戏，七个任务更新至 2026 年 10 月，年度专题更新至 12 月。</p>
-      <button class="yr-link" data-go="year2026"><span>年度专题</span><b>2026，我们走了多远？</b><small>20 幕互动课件　进入课堂 ↗</small></button>
+      <button class="yr-link" data-go="year2026"><span>年度专题</span><b>2026，我们走了多远？</b><small>19 幕互动课件　进入课堂 ↗</small></button>
       <div class="route">
         <button class="c1" data-go="t1"><span class="n">任务一</span><b>计算机发展与硬件</b><span class="d">从 ENIAC 到灵晟，拆开一台电脑，最后去配配装一台</span></button>
         <button class="c2" data-go="t2"><span class="n">任务二</span><b>软件、文件与多媒体</b><span class="d">扩展名、编码、声音图像视频，再来一局整理文件</span></button>

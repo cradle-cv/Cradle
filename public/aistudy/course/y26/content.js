@@ -4,8 +4,8 @@ export default [
     "title": "2026，我们走了多远？",
     "desc": "",
     "question": "今年，你第一次做成了什么事？",
-    "tryit": "想一张能代表自己这一年的照片，留到下课前再看。",
-    "note": "先让大家看看月球地平线上的地球。这是 4 月 6 日宇航员从飞船上拍到的“地落”。留十秒钟让大家想自己的照片，不用立即分享。全课约 45 分钟，事件截至 12 月 21 日。",
+    "tryit": "想一件自己今年第一次做成的小事。下课前，我们会给自己写两段话。",
+    "note": "请大家看看月球地平线上的地球。这张“地落”由宇航员在 4 月 6 日拍摄。给大家十秒，想想自己今年的一个第一次，先留在心里。全课约 45 分钟，事件截至 12 月 21 日。",
     "mins": 2,
     "alt": "阿耳忒弥斯二号宇航员从月球背面拍摄的地落",
     "s": [
@@ -163,26 +163,28 @@ export default [
     ]
   },
   {
-    "topic": "7 月 10 日　公众科学",
-    "title": "普通人也能参与科学发现",
-    "desc": "NASA 报道，全球志愿者在 Zooniverse 平台上累计完成了 10 亿次分类，参与寻找行星、辨认野生动物等研究。",
-    "question": "如果每天有十分钟参与一项研究，你会观察什么？",
-    "tryit": "先从身边开始。连续一周，在同一个时间记录窗外出现的鸟。",
-    "note": "图为哈勃拍摄的 NGC 3147。先让同学独立看十秒，再指出各自注意到的特征。10 亿是全平台多年的累计分类次数。",
-    "mins": 2,
-    "alt": "哈勃拍摄的旋涡星系 NGC 3147",
+    "topic": "11 月 19 日　开放世界游戏",
+    "title": "《GTA VI》里，一座城怎样运转？",
+    "desc": "《GTA VI》发售首日，全球零售额估计达 37.9 亿美元，创下娱乐产品首日销售纪录。游戏用实时光线追踪呈现光影和倒影，远处的车流和行人也在移动。",
+    "question": "如果有一个开放的虚拟游戏世界，你想去哪里，做什么？",
+    "tryit": "可以去海边开一家只在夜里营业的面馆，也可以驾着小飞机，去看看跨海大桥的另一头。",
+    "note": "先请大家找找桥下的阴影和车身的反光。切换到海岛，看看远处的公路。主机要一边计算光怎样照到物体上，一边更新车辆、行人和信号灯的状态。首日零售额为发行方截至 11 月 19 日的估算。",
+    "mins": 3,
+    "alt": "《GTA VI》游戏截图，车流穿过彩绘桥墩下的路口",
     "s": [
-      "NASA，Zooniverse 志愿者里程碑。https://science.nasa.gov/get-involved/citizen-science/nasa-volunteers-help-zooniverse-reach-1-billion-classifications/",
-      "哈勃图像来自 NASA、ESA、S. Bianchi、A. Laor 与 M. Chiaberge。https://science.nasa.gov/image-detail/hubble-probes-the-black-hole-inside-a-majestic-spiral-galaxy/"
+      "Take-Two，11 月 20 日公布首日零售额估算。https://www.take2games.com/ir/news/grand-theft-auto-vi-shatters-entertainment-box-office-records",
+      "Digital Foundry，主机画面与实时光追技术分析。https://www.youtube.com/watch?v=qsBU0bcpONA",
+      "Game*Spark，远景交通与光照分析。https://en.gamespark.jp/article/2026/11/18/2452.html",
+      "游戏画面来自 Rockstar Games 在 PlayStation 发布的《GTA VI》截图。https://www.playstation.com/en-us/games/grand-theft-auto-vi/"
     ]
   },
   {
     "topic": "9 月　上海世界技能大赛",
     "title": "一门手艺也有世界赛场",
     "desc": "近 70 个国家和地区的约 1,400 名选手来到上海，用四天时间参加 64 个项目的比赛，酒店接待也在其中。",
-    "question": "如果班里办一场技能节，你想展示哪一项拿手活？",
-    "tryit": "选一个别人能看见的细节。比如一段剪辑的节奏，或一道菜端上桌时的摆盘。",
-    "note": "给同学半分钟，和身边的人演示一个看似简单、练久了才顺手的小动作。",
+    "question": "如果能再学一门手艺活儿，你最想学什么？",
+    "tryit": "想一件你愿意亲手做出来的东西。可以是一只茶杯、一件外套，也可以是家里人过生日时吃的蛋糕。",
+    "note": "请大家想想自己曾经看谁干活看得入了神。要是那个人肯教你，第一堂课你想学什么？",
     "mins": 2,
     "alt": "上海世界技能大赛现场，选手正在操作设备",
     "s": [
@@ -192,83 +194,69 @@ export default [
     ]
   },
   {
-    "topic": "情境体验　酒店服务",
-    "title": "给远道而来的客人一段好时光",
-    "desc": "一位客人第一次来南昌。今天恰好是他的生日，离晚饭还有一个小时。",
-    "question": "如果你在酒店前台，会怎样陪他认识这座城市？",
-    "tryit": "先听听客人喜欢什么，再推荐一件你自己体验过的小事。",
-    "note": "两人一组，轮流扮演客人和接待员。选一条客人偏好，排练一分钟。请客人说出最想体验的那个细节。这是课堂自拟情境。",
+    "topic": "5 月 11 日　智能厨房",
+    "title": "今晚吃什么？问问冰箱",
+    "desc": "三星在美国为部分冰箱升级了食材识别功能。摄像头能认出更多生鲜和包装食品，冰箱还能根据现有食材推荐菜谱。",
+    "question": "冰箱里只剩两个鸡蛋、一个番茄和一碗米饭。今晚你会做什么？",
+    "tryit": "想想你爱吃的口味。要是再给你五块钱，你会添哪一样食材？",
+    "note": "先请同学报菜名，再点选口味，看同样的食材怎样变出不同的晚饭。网页里的三种做法是课堂示例，产品能识别的食材和地区有限。",
     "mins": 3,
-    "alt": "世界技能组织酒店接待项目示例照片",
+    "alt": "厨房里的三星智能冰箱，门上装有显示屏",
     "s": [
-      "WorldSkills 酒店接待项目能力说明与配图。https://worldskills.org/skills/id/547/"
+      "三星全球新闻中心，5 月 11 日更新说明与产品照片。https://news.samsung.com/global/samsung-expands-ai-capabilities-of-bespoke-ai-refrigerator-family-hub-with-major-updates"
     ]
   },
   {
-    "topic": "2 月 26 日　数字艺术",
-    "title": "凑近看，维米尔怎样画一道光",
-    "desc": "柏林绘画馆与 Google 艺术与文化以超高分辨率呈现了 1,100 多幅画作。这幅《戴珍珠项链的女子》也在其中。",
-    "question": "如果把画面再往外扩一点，你觉得窗外会是什么？",
-    "tryit": "选一处明暗交界，用手机拍一张只靠窗光照亮的日常照片。",
-    "note": "点画面放大，再点一下回到全图。先看她手指间的细线，再看看墙上空出的地方。本页加载的是适合课堂的图片副本。",
-    "mins": 3,
-    "alt": "维米尔《戴珍珠项链的女子》",
+    "topic": "6 月　世界杯转播",
+    "title": "从裁判的视角看进球",
+    "desc": "今年世界杯，裁判的耳麦上装了一台小摄像机。墨西哥对南非的揭幕战中，观众能从主裁判的视角重看进球。",
+    "question": "如果能从一个人的视角看一场比赛或演唱会，你想看哪一场，跟着谁看？",
+    "tryit": "罚点球时，你想站在球门前，还是站在球后面？也可以想象自己站在舞台上，看全场跟你一起唱。",
+    "note": "切换两张图，先找到耳麦上的摄像机，再看场上球员离镜头有多近。转播用防抖算法减少奔跑时的画面晃动。演唱会是由此引出的想象题。",
+    "mins": 2,
+    "alt": "国际足联的裁判摄像机示例，镜头安装在裁判耳麦上",
     "s": [
-      "Google Arts & Culture，柏林绘画馆数字化项目。https://blog.google/company-news/outreach-and-initiatives/arts-culture/old-masters-new-perspectives-the-gemaldegalerie-in-berlin/",
-      "画作图像来自 Wikimedia Commons，公有领域作品。https://commons.wikimedia.org/wiki/File%3AJan_Vermeer_van_Delft_-_Young_Woman_with_a_Pearl_Necklace_-_Google_Art_ProjectFXD.jpg"
+      "国际足联，裁判摄像机工作原理与设备示例照片。https://inside.fifa.com/innovation/innovating-the-game/referee-view",
+      "《卫报》6 月 12 日报道。墨西哥对南非的比赛画面来自 ITV。https://www.theguardian.com/football/2026/jun/12/world-cup-refcam-television-audience-viewer-video-technology"
     ]
   },
   {
-    "topic": "10 月 27 日　职业探索",
-    "title": "一种兴趣，可以通往好几种工作",
-    "desc": "领英观察到，设计、营销、行政和写作等领域都在增加对 AI 应用能力的需求。你可以从自己喜欢做的事开始尝试。",
-    "question": "选一个感兴趣的行业，你想先跟着谁体验一天？",
-    "tryit": "拿家乡的一条街做题材，选一种你喜欢的方式，完成一件能给朋友看的作品。",
-    "note": "请学生挑一个方向看看示例。这里给的是体验建议，学生可以自创职业组合。配图为世界技能大赛现场。",
+    "topic": "职业探索　三天体验",
+    "title": "三天的职业体验",
+    "desc": "第一天，跟着师傅看他怎么做。第二天，自己动手试一次。第三天，独立完成一件小事。",
+    "question": "如果有三天时间，你最想体验哪一种职业？",
+    "tryit": "如果选演唱会灯光师，第三天你可以试着为最喜欢的一首歌设计开场的十秒灯光。",
+    "note": "先让大家自由选择，再看网页里的三种示例。请学生把想体验的职业和第三天想完成的事连在一起说。三天的安排是课堂设想，配图来自世界技能大赛。",
     "mins": 2,
     "alt": "世界技能大赛选手在检测设备",
     "s": [
-      "LinkedIn，2026 年 10 月 27 日招聘数据说明。https://news.linkedin.com/2026/linkedin-data-shows-where-opportunity-is-emerging-as-work-changes",
       "WorldSkills 上海赛现场图片。https://worldskills.org/media/news/whats-4-explore-innovation-skills/"
     ]
   },
   {
-    "topic": "全班对谈",
-    "title": "我们来聊哪一个问题？",
-    "desc": "挑一个你想继续聊的话题。可以先听，也可以讲一个亲身经历。",
-    "question": "哪一个问题让你想起了自己的故事？",
-    "tryit": "找一位想法和你不同的同学，听听他想把这项技术用在哪里。",
-    "note": "给每组一分钟，从问题里任选一个。第一位同学说想法，第二位同学为它补充一个出乎意料的用途。允许同学只听不答。",
+    "topic": "个人年终回顾　归航",
+    "title": "写给 2026 年的自己",
+    "desc": "四位宇航员回到了地球。我们也回到这一年里，自己最想记住的那一天。",
+    "question": "回到那一天，你想对当时的自己说些什么？",
+    "tryit": "那天，你第一次……",
+    "note": "开场是从月球望见的地球，此刻是飞船落向太平洋。让大家想起开场时的那个第一次，或者自己想写的任何一天。留几分钟安静书写，不用交给老师。",
     "mins": 4,
-    "alt": "",
-    "s": [
-      "讨论题根据本课第 2 至 17 幕设计。"
-    ]
-  },
-  {
-    "topic": "个人年终回顾",
-    "title": "给今年的一张照片，写两行字",
-    "desc": "找出开场时想到的那张照片。也可以只在心里想一想。",
-    "question": "那一天，有哪个小小的瞬间值得留到明年？",
-    "tryit": "第一行写当时看见的东西，第二行写今天才懂得的事。",
-    "note": "安静留出一分钟。照片不必展示，也不用上传。请愿意分享的人读出两句话，给每一个故事一点停顿。",
-    "mins": 3,
-    "alt": "钢笔尖落在笔记本纸面上",
-    "s": [
-      "书写情境摄影来自 Unsplash。https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1500&q=85"
-    ]
-  },
-  {
-    "topic": "2026 年 4 月 10 日　太平洋",
-    "title": "这一年，你走了多远？",
-    "desc": "四位宇航员回到了地球。我们也回到这间教室。",
-    "question": "明年这个时候，你想拍下怎样的一张照片？",
-    "tryit": "把为它做的第一件小事，放在一个你有空的下午。",
-    "note": "回看开场的“地落”和眼前的归航。邀请大家带着一个想试的小念头离开教室。",
-    "mins": 1,
     "alt": "阿耳忒弥斯二号返回舱在降落伞下接近太平洋",
     "s": [
       "NASA，阿耳忒弥斯二号 4 月 10 日返航公告及太平洋溅落照片。https://www.nasa.gov/news-release/nasa-welcomes-record-setting-artemis-ii-moonfarers-back-to-earth/"
+    ]
+  },
+  {
+    "topic": "给明年的寄语",
+    "title": "写给 2027 年的自己",
+    "desc": "想象明年今天的你，读到了这段话。",
+    "question": "你想给明年的自己留一段什么话？",
+    "tryit": "愿你有空去做喜欢的事，也有人听你讲这一路的故事。",
+    "note": "留时间写第二段话，可以是祝福、愿望，或者一句只有自己才懂的约定。写完请提醒大家保存。最后读给全班听的是老师的祝福，学生的文字留给他们自己。",
+    "mins": 4,
+    "alt": "钢笔尖落在笔记本纸面上",
+    "s": [
+      "书写情境摄影来自 Unsplash。https://images.unsplash.com/photo-1455390582262-044cdead277a?w=1500&q=85"
     ]
   }
 ]
