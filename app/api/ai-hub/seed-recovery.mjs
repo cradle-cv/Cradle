@@ -1,3 +1,4 @@
+import {loadWork} from '../lulu-smart/large-files.mjs'
 import {part} from '../xiaoxin-studio/grade.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {SEED_MINI,MODELS,modelConfigured} from '../../../lib/ai-hub.mjs'
@@ -92,7 +93,7 @@ export async function recoverSeed(db,x){
   for(const w of jobs){
    const index=x.items.findIndex(pair=>pair.startsWith(w.id))
    try{
-    const doc=evidence({file:w.document},answer,w.student_name||'')
+    const doc=evidence({file:await loadWork(db,w.document)},answer,w.student_name||'')
     if(!doc.paragraphs.length&&!doc.images.length){rows.push({index,status:'no_evidence'});continue}
     const key=createHash('sha256').update(w.document).update(JSON.stringify(doc)).digest('hex')
     if(!groups.has(key))groups.set(key,{doc,entries:[]})
