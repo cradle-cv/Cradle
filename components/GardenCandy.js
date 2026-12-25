@@ -71,7 +71,7 @@ function Icon({name}) {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name==='pause'?3:2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>
 }
 const friends=['小兔','小狐','小熊']
-export default function GardenCandy({modeSwitch}){
+export default function GardenCandy({modeSwitch,gameSwitch}){
   const canvas=useRef(null), game=useRef(null)
   const [hud,setHud]=useState({phase:'loading'})
   const [retry,setRetry]=useState(0)
@@ -91,7 +91,7 @@ export default function GardenCandy({modeSwitch}){
       game.current?.press(key,true,e.pointerId)
     }} onPointerUp={release} onLostPointerCapture={release} onPointerCancel={release} onContextMenu={e=>e.preventDefault()}>{icon?<Icon name={key}/>:label}</button>
   }
-  const guide='按住前進，左右轉向，鬆開減速'
+  const guide='方向鍵或按住前進，左右轉向'
   const play=()=>game.current?.play()
   return <div className="sugar">
     <style>{CSS}</style>
@@ -104,8 +104,9 @@ export default function GardenCandy({modeSwitch}){
         <h2>林間糖遞</h2><p>三盒糖，送給林子裡的三位朋友。<br/>沿途撿到的糖，也一起送給牠們吧。</p>
         <button className="primary" onClick={play}>出發 <Icon name="arrow"/></button>
       </div>
-      <div className="guide">方向鍵或 WASD 駕駛　·　支援觸控</div>
+      {gameSwitch}
     </>}
+    {phase==='error'&&gameSwitch}
     {phase==='loading'&&<div className="notice" role="status">正在裝糖…</div>}
     {phase==='error'&&<div className="notice"><p>無法開啟 3D 畫面，請確認瀏覽器支援 WebGL 2。</p><button className="primary" onClick={()=>setRetry(n=>n+1)}>重新載入</button></div>}
     {(phase==='run'||phase==='stop')&&<>

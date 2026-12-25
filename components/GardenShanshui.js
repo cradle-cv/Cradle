@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import GardenCity from './GardenCity'
 import GardenCandy from './GardenCandy'
+import GardenFlight from './GardenFlight'
 import GardenTextbook from './GardenTextbook'
 import Link from 'next/link'
 import {
@@ -23,6 +24,11 @@ const PRESETS = [
 ]
 
 const CSS = `
+.rsx.fun{height:100dvh;min-height:0;isolation:isolate}
+.rsx.fun .fun-switch{position:absolute;display:flex;align-items:center;z-index:5;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:1px solid #fff5df59;border-radius:50px;background:#13221edd;box-shadow:0 3px 16px #0002;padding:4px;white-space:nowrap;backdrop-filter:blur(12px)}
+.rsx.fun .fun-switch button{color:#fff8e1;cursor:pointer;border:0;background:none;font-weight:500;font-family:inherit;font-size:14px;line-height:1.4;letter-spacing:.09em;padding:9px 19px;border-radius:40px;touch-action:manipulation}
+.rsx.fun .fun-switch button[aria-pressed=true]{color:#352b16;background:#ffe29b}
+@media(max-height:520px){.rsx.fun .fun-switch{bottom:8px}.rsx.fun .fun-switch button{padding:6px 16px;font-size:13px}}
 .rsx.book{display:flex;flex-direction:column;min-height:0;height:100dvh}
 .rsx.book>canvas,.rsx.book .rsx-brand,.rsx.book .rsx-ins,.rsx.book .rsx-hint{display:none}
 @media(max-width:460px){
@@ -166,12 +172,14 @@ function inscription(sc, sigText) {
   return { title, lines, sig, sealDelay: d + 0.2 }
 }
 
-export default function GardenShanshui({ initialMode = 'ink', initialCity = 'linan', initialBook = 'taohuayuan', initialTour = false }) {
+export default function GardenShanshui({ initialMode = 'ink', initialGame = 'candy', initialCity = 'linan', initialBook = 'taohuayuan', initialTour = false }) {
   const canvasRef = useRef(null)
   const engRef = useRef(null)
   const askRef = useRef(null)
   const phaseRef = useRef(null)
 
+  const [game, setGame] = useState(initialGame)
+  const [room, setRoom] = useState(null)
   const [mode, setMode] = useState(initialMode)
   const [reading, setReading] = useState({ book: initialBook, tour: initialTour })
   const [mountInk, setMountInk] = useState(initialMode !== 'textbook' && initialMode !== 'fun')
@@ -262,6 +270,14 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
     else setStatus({ text: '这个浏览器不支持网页音频。', busy: false })
   }
 
+  function switchGame(next) {
+    setGame(next)
+    const url = new URL(window.location.href)
+    url.searchParams.set('mode', 'fun')
+    url.searchParams.set('game', next)
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+
   function switchMode(next) {
     if (mode === next) return
     if ((next === 'fun' || next === 'textbook' || (next === 'city' && new URL(window.location.href).searchParams.get('city') === 'yuzhang')) && engRef.current?.music.on) {
@@ -273,6 +289,8 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
     if (next !== 'textbook' && next !== 'fun') setMountInk(true)
     setMode(next)
     const url = new URL(window.location.href)
+    if (next === 'fun') url.searchParams.set('game', game)
+    else url.searchParams.delete('game')
     if (next === 'ink') url.searchParams.delete('mode')
     else url.searchParams.set('mode', next)
     window.history.replaceState(null, '', url.pathname + url.search + url.hash)
@@ -283,6 +301,10 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
     <button type="button" aria-pressed={city} onClick={() => switchMode('city')}>舊城</button>
     <button type="button" aria-pressed={textbook} onClick={() => switchMode('textbook')}>藝境</button>
     <button type="button" aria-pressed={fun} onClick={() => switchMode('fun')}>趣界</button>
+  </div>
+  const gameSwitch = <div className="fun-switch" role="group" aria-label="趣界遊戲">
+    <button type="button" aria-pressed={game === 'candy'} onClick={() => switchGame('candy')}>林間糖遞</button>
+    <button type="button" aria-pressed={game === 'flight'} onClick={() => switchGame('flight')}>袖珍空戰</button>
   </div>
   const night = mode === 'ink' && scene?.time === 'night' && scene?.weather !== 'snow'
   const ins = scene ? inscription(scene, `${ganzhi()} 驻地写意`) : null
@@ -304,7 +326,9 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
 
       {city&&<GardenCity initialCity={initialCity} musicOn={musicOn} toggleMusic={toggleMusic} modeSwitch={modeSwitch}/>}
       {textbook && <GardenTextbook modeSwitch={modeSwitch} reading={reading} setReading={setReading} />}
-      {fun && <GardenCandy modeSwitch={modeSwitch} />}
+      {fun && (game === 'flight'
+        ? <GardenFlight modeSwitch={modeSwitch} gameSwitch={gameSwitch} room={room} setRoom={setRoom} />
+        : <GardenCandy modeSwitch={modeSwitch} gameSwitch={gameSwitch} />)}
       {!fun && !textbook && <Link href="/residency" className="rsx-back">← 驻地</Link>}
 
       <header className="rsx-brand">
