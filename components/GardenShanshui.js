@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import GardenCity from './GardenCity'
+import GardenCandy from './GardenCandy'
 import GardenTextbook from './GardenTextbook'
 import Link from 'next/link'
 import {
@@ -173,8 +174,9 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
 
   const [mode, setMode] = useState(initialMode)
   const [reading, setReading] = useState({ book: initialBook, tour: initialTour })
-  const [mountInk, setMountInk] = useState(initialMode !== 'textbook')
+  const [mountInk, setMountInk] = useState(initialMode !== 'textbook' && initialMode !== 'fun')
   const city = mode === 'city'
+  const fun = mode === 'fun'
   const textbook = mode === 'textbook'
   const [scene, setScene] = useState(null)
   const [meta, setMeta] = useState({ text: PRESETS[0].text, source: '示例', ms: 0 })
@@ -262,13 +264,13 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
 
   function switchMode(next) {
     if (mode === next) return
-    if ((next === 'textbook' || (next === 'city' && new URL(window.location.href).searchParams.get('city') === 'yuzhang')) && engRef.current?.music.on) {
+    if ((next === 'fun' || next === 'textbook' || (next === 'city' && new URL(window.location.href).searchParams.get('city') === 'yuzhang')) && engRef.current?.music.on) {
       engRef.current.music.stop()
       setMusicOn(false)
     }
     setPanel(false)
     setHint(false)
-    if (next !== 'textbook') setMountInk(true)
+    if (next !== 'textbook' && next !== 'fun') setMountInk(true)
     setMode(next)
     const url = new URL(window.location.href)
     if (next === 'ink') url.searchParams.delete('mode')
@@ -280,13 +282,14 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
     <button type="button" aria-pressed={mode === 'ink'} onClick={() => switchMode('ink')}>心象</button>
     <button type="button" aria-pressed={city} onClick={() => switchMode('city')}>舊城</button>
     <button type="button" aria-pressed={textbook} onClick={() => switchMode('textbook')}>藝境</button>
+    <button type="button" aria-pressed={fun} onClick={() => switchMode('fun')}>趣界</button>
   </div>
   const night = mode === 'ink' && scene?.time === 'night' && scene?.weather !== 'snow'
   const ins = scene ? inscription(scene, `${ganzhi()} 驻地写意`) : null
   const chars = arr => arr.map((c, i) => <span key={i} className="ch" style={{ animationDelay: `${c.d.toFixed(2)}s` }}>{c.ch}</span>)
 
   return (
-    <section className={`rsx${city?' city':textbook?' book':''}${night ? ' night' : ''}`} aria-label="驻地后院花园 · 后庭万象">
+    <section className={`rsx${city?' city':fun?' book fun':textbook?' book':''}${night ? ' night' : ''}`} aria-label="驻地后院花园 · 后庭万象">
       <style>{CSS}</style>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <filter id="rsx-rough" x="-10%" y="-10%" width="120%" height="120%">
@@ -301,7 +304,8 @@ export default function GardenShanshui({ initialMode = 'ink', initialCity = 'lin
 
       {city&&<GardenCity initialCity={initialCity} musicOn={musicOn} toggleMusic={toggleMusic} modeSwitch={modeSwitch}/>}
       {textbook && <GardenTextbook modeSwitch={modeSwitch} reading={reading} setReading={setReading} />}
-      {!textbook && <Link href="/residency" className="rsx-back">← 驻地</Link>}
+      {fun && <GardenCandy modeSwitch={modeSwitch} />}
+      {!fun && !textbook && <Link href="/residency" className="rsx-back">← 驻地</Link>}
 
       <header className="rsx-brand">
         <p className="eb">Cradle Residency · 后院花园</p>
