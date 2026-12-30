@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { BaoCursor, BaoSettings, useBaoLook } from './BaoCursor'
+import { BaoDock, BaoCursor, BaoSettings, useBaoLook } from './BaoCursor'
 import { uploadImage } from '@/lib/upload'
 import { authFetch } from '@/lib/authFetch'
 
@@ -33,6 +33,9 @@ const SOURCE_ICONS = {
 
 export default function ParallelPet({ userId, userLevel }) {
   const [look, updateLook] = useBaoLook(userId)
+  const [origin, setOrigin] = useState(null)
+  const stopFollowing = useCallback(() => setOrigin(null), [])
+  const insideDock = useRef(false)
   const [pet, setPet] = useState(null)
   const [expanded, setExpanded] = useState(false)
   const [activeTab, setActiveTab] = useState('home')
@@ -72,6 +75,8 @@ export default function ParallelPet({ userId, userLevel }) {
   // 点开 BAO —— 这里才结算(满12小时则带回新梦图)
   const handleOpen = useCallback(async () => {
     if (expanded) return
+    setOrigin(null)
+    insideDock.current = false
     setExpanded(true)
     setMood('awake')
     setActiveTab('home')
@@ -124,23 +129,31 @@ export default function ParallelPet({ userId, userLevel }) {
   return (
     <>
       {/* ===== 右侧边缘的 BAO(缩在墙里睡觉) ===== */}
-      {look.enabled && !expanded && !openCard && !settleTarget && !recording && <BaoCursor look={look} />}
-      <button type="button" data-bao-dock aria-label="打开平行体 BAO" title="平行体 · 猫猫鼠标" aria-expanded={expanded} className="fixed z-40 cursor-pointer"
+      {origin && !expanded && !openCard && !settleTarget && !recording && (
+        <BaoCursor look={look} origin={origin} onStop={stopFollowing} />
+      )}
+      <button type="button" data-bao-dock aria-label="打开平行体 BAO" aria-description="移入开启猫猫鼠标，再移入关闭，点击打开平行体" aria-expanded={expanded} className="fixed z-40 cursor-pointer"
         style={{ right: 0, top: '50%', transform: 'translateY(-50%)', padding:0, background:'transparent',border:0,display:expanded?'none':'block' }}
+        onPointerMove={e => {
+          if (e.pointerType !== 'mouse' || insideDock.current) return
+          insideDock.current = true
+          if (e.buttons || expanded || openCard || settleTarget || recording) return
+          const point = { x: e.clientX, y: e.clientY }
+          setOrigin(previous => previous ? null : point)
+        }}
+        onPointerLeave={() => { insideDock.current = false }}
         onClick={handleOpen}
         onMouseEnter={() => { if (!expanded) setMood('awake') }}
         onMouseLeave={() => { if (!expanded) setMood('sleeping') }}>
-        <div className="relative" style={{ width: '52px', height: '64px' }}>
+        <div className="relative" style={{ width: '52px', height: '64px', pointerEvents: 'none' }}>
           <div style={{
             animation: mood === 'sleeping' ? 'baoBreathe 3.5s ease-in-out infinite'
               : mood === 'happy' ? 'baoBounce 0.5s ease-in-out 3' : 'none',
             transition: 'transform 0.3s ease',
-            transform: mood === 'awake' ? 'translateX(-10px)' : 'translateX(6px)',
+            transform: mood === 'awake' ? 'translateX(0)' : 'translateX(6px)',
           }}>
-            <img src={BAO_IMG} alt="BAO" draggable={false}
-              className="w-full h-full object-contain"
-              style={{ filter: mood === 'sleeping' ? 'brightness(0.8)' : 'none' }} />
-            {mood === 'sleeping' && (
+            <BaoDock look={look} active={!!origin} image={BAO_IMG} />
+            {!origin && mood === 'sleeping' && (
               <div className="absolute -top-3 -left-1 text-xs"
                 style={{ color: '#8B5CF6', animation: 'baoZzz 2.5s ease-in-out infinite' }}>z</div>
             )}

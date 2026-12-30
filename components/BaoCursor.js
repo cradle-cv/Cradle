@@ -1,8 +1,9 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { drawBao, followPointer } from './baoMotion'
 
 const coats = [
+  ['玄猫', '#191921', '#393644', '#ffc445', 'solid'],
   ['栗子', '#704331', '#341e1d', '#ffc357', 'solid'],
   ['橘子', '#e99b47', '#a04b24', '#a7cf8a', 'tabby'],
   ['雪团', '#faf3e3', '#bfb8ae', '#74c7ed', 'solid'],
@@ -15,7 +16,7 @@ const collars = { none: '无', red: '#c64344', teal: '#238784', violet: '#9a75cf
 function coat([, fur, mark, eyes, pattern]) {
   return { fur, mark, eyes, pattern }
 }
-const defaults = { ...coat(coats[0]), size: 76, collar: 'none', enabled: true }
+const defaults = { ...coat(coats[0]), size: 70, collar: 'none' }
 function savedLook(key) {
   const look = { ...defaults }
   try {
@@ -25,7 +26,8 @@ function savedLook(key) {
     if (Object.hasOwn(markings, value.pattern)) look.pattern = value.pattern
     if (Object.values(collars).includes(value.collar)) look.collar = value.collar
     if (Number.isInteger(value.size) && value.size >= 48 && value.size <= 124) look.size = value.size
-    if (typeof value.enabled === 'boolean') look.enabled = value.enabled
+    if ('enabled' in value && Object.entries(coat(coats[1])).every(([k, v]) => value[k] === v))
+      Object.assign(look, coat(coats[0]))
   } catch {}
   return look
 }
@@ -43,28 +45,97 @@ export function useBaoLook(userId) {
   return [look, update]
 }
 
-export function BaoCursor({ look }) {
+// Reuse the seated pose in the dock. Touch devices keep BAO's profile picture.
+export function BaoDock({ look, active, image }) {
   const ref = useRef(null)
-  useEffect(() => followPointer(ref.current, look), [look])
+  useLayoutEffect(() => {
+    const ctx = ref.current.getContext('2d')
+    if (ctx) drawBao(ctx, look, { time: 1.4, yaw: -0.49, headYaw: -0.4 })
+  }, [look])
   return (
-    <canvas
-      hidden
-      ref={ref}
-      aria-hidden="true"
-      width={288}
-      height={288}
-      style={{
-        position: 'fixed',
-        left: 0,
-        top: 0,
-        width: look.size,
-        height: look.size,
-        maxWidth: 'none',
-        pointerEvents: 'none',
-        userSelect: 'none',
-        zIndex: 55,
-      }}
-    />
+    <>
+      <style>{`
+        [data-bao-seat] { display:none }
+        @media (any-hover:hover) and (any-pointer:fine) {
+          [data-bao-dock] img { display:none }
+          [data-bao-seat] { display:block }
+        }
+      `}</style>
+      <img src={image} alt="BAO" draggable={false} className="w-full h-full object-contain" />
+      <canvas
+        ref={ref}
+        data-bao-seat
+        aria-hidden="true"
+        width={192}
+        height={192}
+        style={{
+          width: 72,
+          height: 72,
+          maxWidth: 'none',
+          marginLeft: -14,
+          marginTop: -4,
+          opacity: active ? 0.29 : 1,
+          transition: 'opacity .16s',
+          filter: 'drop-shadow(0 1px 1px #110b2438)',
+        }}
+      />
+    </>
+  )
+}
+
+export function BaoCursor({ look, origin, onStop }) {
+  const ref = useRef(null)
+  const dot = useRef(null)
+  useLayoutEffect(() => followPointer(ref.current, dot.current, look, origin, onStop), [look, origin, onStop])
+  const layer = {
+    position: 'fixed',
+    left: 0,
+    top: 0,
+    pointerEvents: 'none',
+    userSelect: 'none',
+    maxWidth: 'none',
+    willChange: 'transform',
+  }
+  return (
+    <>
+      <style>
+        {
+          'html[data-bao-playing],html[data-bao-playing] *,html[data-bao-playing] *::before,html[data-bao-playing] *::after{cursor:none!important}'
+        }
+      </style>
+      <canvas
+        hidden
+        ref={ref}
+        data-bao-follower
+        aria-hidden="true"
+        width={192}
+        height={192}
+        style={{
+          ...layer,
+          width: look.size,
+          height: look.size,
+          zIndex: 2147483646,
+          filter: 'drop-shadow(0 1px 1px #110b242b)',
+        }}
+      />
+      <span
+        hidden
+        ref={dot}
+        data-bao-ball
+        aria-hidden="true"
+        style={{
+          ...layer,
+          width: 10,
+          height: 10,
+          boxSizing: 'border-box',
+          borderRadius: '50%',
+          border: '1.5px solid white',
+          boxShadow: '0 0 0 0.6px #0006, 0 1px 2px #0004',
+          background: 'radial-gradient(circle at 32% 27%, #60616b, #191923 29%, #07070b 75%)',
+          zIndex: 2147483647,
+        }}
+      />
+    </>
   )
 }
 
@@ -93,6 +164,7 @@ function Preview({ look }) {
         mode,
         time: t + 1,
         phase: t * 11,
+        yaw: mode === 'run' ? 1.05 : 0.47,
         progress: mode === 'roll' ? t - 2 : mode === 'swat' ? (t - 1.4) / 0.6 : 0,
       })
     }
@@ -125,33 +197,11 @@ export function BaoSettings({ look, update }) {
   })
   return (
     <section style={{ fontSize: 13, color: '#3c3347', display: 'grid', gap: 16 }}>
-      <div style={row}>
-        <strong>跟随鼠标</strong>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={look.enabled}
-          aria-label="跟随鼠标"
-          onClick={() => update({ enabled: !look.enabled })}
-          style={{
-            background: look.enabled ? '#7746bc' : '#aaa5ae',
-            padding: 3,
-            width: 44,
-            borderRadius: 16,
-            cursor: 'pointer',
-          }}
-        >
-          <span
-            style={{
-              display: 'block',
-              height: 20,
-              width: 20,
-              borderRadius: '50%',
-              background: 'white',
-              marginLeft: look.enabled ? 18 : 0,
-            }}
-          />
-        </button>
+      <div>
+        <strong>猫猫鼠标</strong>
+        <p style={{ fontSize: 12, lineHeight: 1.7, marginTop: 4, color: '#72667e' }}>
+          鼠标移入右侧黑猫开始互动，离开后再次移入或按 Esc 退出。点击黑猫可打开平行体。
+        </p>
       </div>
       <div
         style={{
@@ -253,8 +303,7 @@ export function BaoSettings({ look, update }) {
         <span>{look.size} px</span>
       </label>
       <p style={{ fontSize: 12, lineHeight: 1.8, color: '#72667e' }}>
-        关掉面板，移动鼠标或轻点屏幕，BAO
-        就会跟过来。试试点击、拖动、滚轮，或快速左右晃动鼠标。停一会儿，它会洗脸、伸懒腰、打盹。
+        小球中心就是点击位置。试试点击、拖动、滚轮，或快速左右晃动鼠标。停一会儿，它会洗脸、伸懒腰、打盹。
       </p>
       <div style={row}>
         <small>设置保存在本机浏览器</small>
