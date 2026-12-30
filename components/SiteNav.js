@@ -15,7 +15,6 @@ const DEFAULT_LINKS = [
   { href: '/artists', label: '艺术家' },
   { href: '/partners', label: '合作伙伴' },
   { href: '/residency', label: '驻地' },
-  { href: '/qunkong', label: '群控' },
 ]
 
 // 首页专用：点击后在本页滚动到对应区块，而不是跳转
@@ -29,7 +28,6 @@ export const HOME_LINKS = [
   { href: '/#artists', label: '艺术家' },
   { href: '/#partners', label: '合作伙伴' },
   { href: '/residency', label: '驻地' },
-  { href: '/qunkong', label: '群控' },
 ]
 
 export default function SiteNav({ links = DEFAULT_LINKS }) {

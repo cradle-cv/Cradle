@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { BaoCursor, BaoSettings, useBaoLook } from './BaoCursor'
 import { uploadImage } from '@/lib/upload'
 import { authFetch } from '@/lib/authFetch'
 
@@ -31,6 +32,7 @@ const SOURCE_ICONS = {
 }
 
 export default function ParallelPet({ userId, userLevel }) {
+  const [look, updateLook] = useBaoLook(userId)
   const [pet, setPet] = useState(null)
   const [expanded, setExpanded] = useState(false)
   const [activeTab, setActiveTab] = useState('home')
@@ -122,8 +124,9 @@ export default function ParallelPet({ userId, userLevel }) {
   return (
     <>
       {/* ===== 右侧边缘的 BAO(缩在墙里睡觉) ===== */}
-      <div className="fixed z-40 cursor-pointer"
-        style={{ right: 0, top: '50%', transform: 'translateY(-50%)' }}
+      {look.enabled && !expanded && !openCard && !settleTarget && !recording && <BaoCursor look={look} />}
+      <button type="button" data-bao-dock aria-label="打开平行体 BAO" title="平行体 · 猫猫鼠标" aria-expanded={expanded} className="fixed z-40 cursor-pointer"
+        style={{ right: 0, top: '50%', transform: 'translateY(-50%)', padding:0, background:'transparent',border:0,display:expanded?'none':'block' }}
         onClick={handleOpen}
         onMouseEnter={() => { if (!expanded) setMood('awake') }}
         onMouseLeave={() => { if (!expanded) setMood('sleeping') }}>
@@ -149,12 +152,12 @@ export default function ParallelPet({ userId, userLevel }) {
             </div>
           )}
         </div>
-      </div>
+      </button>
 
       {/* ===== 展开面板 ===== */}
       {expanded && (
         <div ref={panelRef} className="fixed z-50 bg-white shadow-2xl overflow-hidden flex flex-col"
-          style={{ right: 0, top: '8%', bottom: '8%', width: '380px',
+          style={{ right: 0, top: '8%', bottom: '8%', width: 'min(380px, 100vw)',
             borderRadius: '16px 0 0 16px', animation: 'baoPanelIn 0.3s ease-out' }}>
 
           {/* 头部 */}
@@ -166,7 +169,7 @@ export default function ParallelPet({ userId, userLevel }) {
                 <p className="text-xs" style={{ color: '#9CA3AF' }}>你的平行体</p>
               </div>
             </div>
-            <button onClick={() => { setExpanded(false); setMood('sleeping') }}
+            <button aria-label="关闭平行体" onClick={() => { setExpanded(false); setMood('sleeping') }}
               className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/60"
               style={{ color: '#9CA3AF' }}>✕</button>
           </div>
@@ -175,6 +178,7 @@ export default function ParallelPet({ userId, userLevel }) {
           <div className="flex border-b" style={{ borderColor: '#F3F4F6' }}>
             {[
               { key: 'home', label: '🏠 BAO' },
+              { key: 'mouse', label: '猫猫鼠标' },
               { key: 'cards', label: `🖼️ 梦图${unreadCount > 0 ? ` (${unreadCount})` : ''}` },
               { key: 'sightings', label: '👁️ 所见' },
             ].map(t => (
@@ -188,6 +192,7 @@ export default function ParallelPet({ userId, userLevel }) {
           </div>
 
           <div className="flex-1 overflow-y-auto p-5">
+            {activeTab === 'mouse' && <BaoSettings look={look} update={updateLook} />}
             {/* ===== 主页 ===== */}
             {activeTab === 'home' && (
               <div className="space-y-4">

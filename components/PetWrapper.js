@@ -10,21 +10,32 @@ const HIDE_PREFIXES = ['/seewayphoto', '/lulu', '/zhitiao', '/aistudy', '/pei', 
 
 export default function PetWrapper() {
   const pathname = usePathname() || ''
-  const [userId, setUserId] = useState(null)
-  const [level, setLevel] = useState(0)
+  const [profile, setProfile] = useState(null)
 
   useEffect(() => {
-    async function load() {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session) {
-        const { data } = await supabase.from('users').select('id, level').eq('auth_id', session.user.id).maybeSingle()
-        if (data) { setUserId(data.id); setLevel(data.level || 1) }
-      }
+    let revision = 0
+    let timer
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') return
+      const current = ++revision
+      const id = session?.user?.id
+      clearTimeout(timer)
+      setProfile(previous => id && previous?.authId === id ? previous : null)
+      if (!id) return
+      // Run the query after the auth callback releases the session lock.
+      timer = setTimeout(async () => {
+        const { data } = await supabase.from('users').select('id, level').eq('auth_id', id).maybeSingle()
+        if (revision === current) setProfile(data ? { ...data, authId: id } : null)
+      }, 0)
+    })
+    return () => {
+      revision++
+      clearTimeout(timer)
+      subscription.unsubscribe()
     }
-    load()
   }, [])
 
   if (HIDE_PREFIXES.some(p => pathname.startsWith(p))) return null
-  if (!userId || level < 3) return null
-  return <ParallelPet userId={userId} userLevel={level} />
+  if (!profile?.id || !(profile.level >= 3)) return null
+  return <ParallelPet key={profile.id} userId={profile.id} userLevel={profile.level} />
 }
