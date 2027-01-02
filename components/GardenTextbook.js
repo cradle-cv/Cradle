@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 
 // Link to each creator's published player. No copied artwork, API tokens or inference.
@@ -10,6 +10,12 @@ const peach = {
   repo: 'https://github.com/JimLiu/taohuayuan',
   src: 'https://jimliu.github.io/taohuayuan/legacy/v1/',
   alternate: 'https://s.baoyu.io/files/taohuayuan/index.html',
+}
+const honglou = {
+  title: '红楼梦 · 红楼大观 · 随文笺本',
+  credit: '红楼大观 · Felix 制作',
+  post: 'https://x.com/fudge199/status/2139260770563309881',
+  src: 'https://honglou-daguan-108.vercel.app/',
 }
 const scroll = {
   title: '千里江山图 · 互动长卷',
@@ -71,12 +77,32 @@ const styles = `
 }
 `
 
+function CopyPost() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 3000)
+    return () => clearTimeout(timer)
+  }, [copied])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(honglou.post)
+      setCopied(true)
+    } catch {
+      window.prompt('复制原帖链接，粘贴到下方入园页', honglou.post)
+    }
+  }
+  return <button type="button" onClick={copy} aria-live="polite" title="首次入园时，复制原帖链接并粘贴到阅读器中">{copied ? '已复制' : '复制原帖'}</button>
+}
+
 function BookFrame({ frame, src, title, hint }) {
   const [loading, setLoading] = useState(true)
   return <div className="book-stage">
     <iframe ref={frame} src={src} title={title}
       allowFullScreen allow="autoplay; fullscreen" referrerPolicy="no-referrer"
-      sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+      sandbox={src === honglou.src
+        ? 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'
+        : 'allow-scripts allow-same-origin allow-pointer-lock'}
       onLoad={() => setLoading(false)} />
     {loading && <div className="book-loading" role="status">正在载入{title.split(' · ')[0]}<small>{hint}</small></div>}
   </div>
@@ -86,14 +112,14 @@ export default function GardenTextbook({ modeSwitch, reading, setReading }) {
   const [alternate, setAlternate] = useState(false)
   const frame = useRef(null)
   const painting = reading.book === 'jiangshan'
-  const work = painting ? (reading.tour ? tour : scroll) : peach
-  const src = !painting && alternate ? peach.alternate : work.src
+  const work = painting ? (reading.tour ? tour : scroll) : reading.book === 'honglou' ? honglou : peach
+  const src = work === peach && alternate ? peach.alternate : work.src
 
   function select(book, tourView = false) {
     if (book === reading.book && tourView === reading.tour) return
     const url = new URL(window.location.href)
     url.searchParams.set('mode', 'textbook')
-    if (book === 'jiangshan') url.searchParams.set('book', book)
+    if (book !== 'taohuayuan') url.searchParams.set('book', book)
     else url.searchParams.delete('book')
     if (tourView) url.searchParams.set('view', '3d')
     else url.searchParams.delete('view')
@@ -114,21 +140,23 @@ export default function GardenTextbook({ modeSwitch, reading, setReading }) {
       <div className="book-nav"><Link href="/residency">← 驻地</Link>{modeSwitch}</div>
       <div className="book-credit">
         <div className="garden-mode" role="group" aria-label="藝境篇目">
-          <button type="button" aria-pressed={!painting} onClick={() => select('taohuayuan')}>桃花源记</button>
+          <button type="button" aria-pressed={work === peach} onClick={() => select('taohuayuan')}>桃花源记</button>
+          <button type="button" aria-pressed={work === honglou} onClick={() => select('honglou')}>红楼梦</button>
           <button type="button" aria-pressed={painting} onClick={() => select('jiangshan', reading.tour)}>千里江山图</button>
         </div>
-        <a href={work.repo} target="_blank" rel="noopener noreferrer" title="查看原作仓库">{work.credit} ↗</a>
+        <a href={work.post || work.repo} target="_blank" rel="noopener noreferrer" title={work.post ? '查看作者原帖' : '查看原作仓库'}>{work.credit} ↗</a>
       </div>
       <div className="book-actions">
+        {work === honglou && <CopyPost />}
         {painting ? <div className="book-views" role="group" aria-label="观画方式">
           <button type="button" aria-pressed={!reading.tour} onClick={() => select('jiangshan')}>长卷</button>
           <button type="button" aria-pressed={reading.tour} onClick={() => select('jiangshan', true)}>漫游</button>
-        </div> : <button type="button" title="换源将重新载入篇目" onClick={() => setAlternate(!alternate)}>{alternate ? '主线路' : '备用线路'}</button>}
+        </div> : work === peach && <button type="button" title="换源将重新载入篇目" onClick={() => setAlternate(!alternate)}>{alternate ? '主线路' : '备用线路'}</button>}
         <button type="button" onClick={expand}>全屏</button>
         <a className="book-open" href={src} target="_blank" rel="noopener noreferrer" aria-label="独立打开"><span>独立</span>打开 ↗</a>
       </div>
     </header>
     <BookFrame key={src} frame={frame} src={src} title={work.title}
-      hint={painting ? '可在上方切换长卷与漫游，或独立打开' : '若等待过久，可切换上方线路'} />
+      hint={painting ? '可在上方切换长卷与漫游，或独立打开' : work === honglou ? '若等待过久，可在上方独立打开' : '若等待过久，可切换上方线路'} />
   </>
 }
